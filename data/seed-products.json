@@ -1,5 +1,30 @@
 [
   {
+    "name": "tractor",
+    "sku": "SKU-AU-TEST-7299",
+    "slug": "tractor-3274",
+    "categoryName": "Automotive & Spare Parts",
+    "subcategory": "Braking Systems",
+    "brand": "GROVE Prime",
+    "description": "High-friction sintered ceramic commercial clutch disc with heavy-duty dual dampener springs engineered for multi-axle agricultural haulers and commercial tractors under maximum continuous load.",
+    "price": 5003,
+    "mrp": 6200,
+    "discount": 19,
+    "stock": 33,
+    "rating": 4.5,
+    "reviewCount": 10,
+    "image": "https://images.unsplash.com/photo-1486006920555-c77dce18193b?auto=format&fit=crop&w=500&q=80",
+    "images": [
+      "https://images.unsplash.com/photo-1486006920555-c77dce18193b?auto=format&fit=crop&w=500&q=80"
+    ],
+    "specs": {
+      "material": "Sintered Ceramic & Forged Manganese Alloy",
+      "pipeSize": "280 mm Diameter, 10 Splines",
+      "flowRate": "Max Torque 750 Nm"
+    },
+    "highlights": []
+  },
+  {
     "name": "Wires",
     "sku": "SKU-AG-TEST-9731",
     "slug": "wires-1318",
@@ -10,7 +35,7 @@
     "price": 3300,
     "mrp": 4200,
     "discount": 21,
-    "stock": 40,
+    "stock": 0,
     "rating": 4.5,
     "reviewCount": 10,
     "image": "/images/prod-drip.png",
@@ -23,38 +48,6 @@
       "flowRate": "2.0 LPH per Emitter (0.8 - 3.5 Bar)"
     },
     "highlights": []
-  },
-  {
-    "name": "Industrial Wireless Noise-Cancelling Field Headset",
-    "sku": "SKU-EL-03",
-    "slug": "industrial-wireless-noise-cancelling-headset-el-03",
-    "categoryName": "Electronics & Gadgets",
-    "subcategory": "Audio & Headphones",
-    "brand": "GROVE Tech",
-    "description": "Heavy-duty wireless over-ear headset with active noise cancellation up to 35dB, boom mic with environmental suppression, and 40h battery.",
-    "price": 2999,
-    "mrp": 4499,
-    "discount": 33,
-    "stock": 35,
-    "rating": 4.7,
-    "reviewCount": 46,
-    "image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=500&q=80",
-    "images": [
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=500&q=80",
-      "/images/prod-headphones.png"
-    ],
-    "specs": {
-      "Noise Cancellation": "Hybrid Active ANC (up to 35dB)",
-      "Battery": "800mAh (40 Hours)",
-      "Connectivity": "Bluetooth 5.2 + 3.5mm Aux",
-      "Weight": "260 g"
-    },
-    "highlights": [
-      "Engine & Machinery Noise Filtering",
-      "All-Day Memory Foam Ear Cushions",
-      "Detachable Noise-Cancelling Boom Mic",
-      "Foldable Heavy-Duty Headband"
-    ]
   },
   {
     "name": "Heavy Duty 45HP Utility Farm Tractor",
@@ -86,6 +79,38 @@
       "Dual Clutch & Power Steering",
       "1500 kg Hydraulic Lift Capacity",
       "1 Year Comprehensive Warranty"
+    ]
+  },
+  {
+    "name": "Industrial Wireless Noise-Cancelling Field Headset",
+    "sku": "SKU-EL-03",
+    "slug": "industrial-wireless-noise-cancelling-headset-el-03",
+    "categoryName": "Electronics & Gadgets",
+    "subcategory": "Audio & Headphones",
+    "brand": "GROVE Tech",
+    "description": "Heavy-duty wireless over-ear headset with active noise cancellation up to 35dB, boom mic with environmental suppression, and 40h battery.",
+    "price": 2999,
+    "mrp": 4499,
+    "discount": 33,
+    "stock": 35,
+    "rating": 4.7,
+    "reviewCount": 46,
+    "image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=500&q=80",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=500&q=80",
+      "/images/prod-headphones.png"
+    ],
+    "specs": {
+      "Noise Cancellation": "Hybrid Active ANC (up to 35dB)",
+      "Battery": "800mAh (40 Hours)",
+      "Connectivity": "Bluetooth 5.2 + 3.5mm Aux",
+      "Weight": "260 g"
+    },
+    "highlights": [
+      "Engine & Machinery Noise Filtering",
+      "All-Day Memory Foam Ear Cushions",
+      "Detachable Noise-Cancelling Boom Mic",
+      "Foldable Heavy-Duty Headband"
     ]
   },
   {
@@ -321,7 +346,7 @@
     "price": 3499,
     "mrp": 4999,
     "discount": 30,
-    "stock": 25,
+    "stock": 1,
     "rating": 4.5,
     "reviewCount": 39,
     "image": "/images/prod-keyboard.png",
@@ -352,7 +377,7 @@
     "price": 1650,
     "mrp": 2100,
     "discount": 21,
-    "stock": 30,
+    "stock": 31,
     "rating": 4.6,
     "reviewCount": 31,
     "image": "https://images.unsplash.com/photo-1589923188900-85dae523342b?auto=format&fit=crop&w=500&q=80",
@@ -574,7 +599,7 @@
     "price": 6500,
     "mrp": 8200,
     "discount": 21,
-    "stock": 25,
+    "stock": 24,
     "rating": 4.9,
     "reviewCount": 22,
     "image": "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=500&q=80",
@@ -797,7 +822,7 @@
     "price": 52000,
     "mrp": 62000,
     "discount": 16,
-    "stock": 18,
+    "stock": 17,
     "rating": 4.8,
     "reviewCount": 33,
     "image": "https://images.unsplash.com/photo-1508873696983-2df5293cb32b?auto=format&fit=crop&w=500&q=80",
@@ -1105,35 +1130,35 @@
     ]
   },
   {
-    "name": "Heavy Commercial Multi-Leaf Spring Suspension Pack",
-    "sku": "SKU-AU-08",
-    "slug": "heavy-commercial-multi-leaf-spring-au-08",
+    "name": "Vented Heavy Duty Front Brake Disc Rotors Pair",
+    "sku": "SKU-AU-05",
+    "slug": "vented-front-brake-disc-rotors-pair-au-05",
     "categoryName": "Automotive & Spare Parts",
-    "subcategory": "Suspension & Steering",
-    "brand": "Gabriel",
-    "description": "Heavy-duty parabolic 9-leaf spring assembly fabricated from heat-treated manganese spring steel for commercial transport trailers.",
-    "price": 8200,
-    "mrp": 10500,
-    "discount": 21,
-    "stock": 16,
-    "rating": 4.5,
-    "reviewCount": 23,
-    "image": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=500&q=80",
+    "subcategory": "Braking Systems",
+    "brand": "Bosch",
+    "description": "Precision balanced G3000 high-carbon gray iron vented brake rotors providing maximum cooling airflow and warp resistance under loaded descents.",
+    "price": 4200,
+    "mrp": 5400,
+    "discount": 22,
+    "stock": 30,
+    "rating": 4.8,
+    "reviewCount": 36,
+    "image": "https://images.unsplash.com/photo-1600705722908-bab1e61c0b4d?auto=format&fit=crop&w=500&q=80",
     "images": [
-      "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=500&q=80",
-      "/images/prod-shockabsorber.png"
+      "https://images.unsplash.com/photo-1600705722908-bab1e61c0b4d?auto=format&fit=crop&w=500&q=80",
+      "/images/prod-brakepads.png"
     ],
     "specs": {
-      "Leaves Count": "9 Leaves",
-      "Leaf Width": "75 mm",
-      "Payload Rating": "3,500 kg per Pack",
-      "Material": "Grade 55Si7 Manganese Steel"
+      "Diameter": "300 mm",
+      "Thickness": "28 mm Vented",
+      "Material": "High-Carbon G3000 Alloy Gray Cast Iron",
+      "Coating": "Anti-Rust Zinc Dichromate"
     },
     "highlights": [
-      "Shot-Peened & Anti-Corrosion Zinc Primed",
-      "High Fatigue Resistance Under Max Payloads",
-      "Includes Center Pin & U-Bolt Clamping Kit",
-      "OEM Fitment for Commercial Utility Trailers"
+      "Directional Cooling Vane Architecture",
+      "Precision Mill-Balanced Against Brake Shimmy",
+      "Resists Thermal Cracking Under 700°C",
+      "Direct Bolt-On OEM Standard Replacement"
     ]
   },
   {
@@ -1328,35 +1353,35 @@
     ]
   },
   {
-    "name": "Autonomous AI Field Scouting Rover with Optical Cameras",
-    "sku": "SKU-EL-18",
-    "slug": "autonomous-ai-field-scouting-rover-el-18",
-    "categoryName": "Electronics & Gadgets",
-    "subcategory": "Drones & Robotics",
-    "brand": "GROVE Tech",
-    "description": "All-terrain robotic field rover with tracked tread suspension, dual RGB-D stereoscopic cameras, and edge AI processor for automated weed identification.",
-    "price": 95000,
-    "mrp": 110000,
-    "discount": 14,
-    "stock": 10,
-    "rating": 4.7,
-    "reviewCount": 11,
-    "image": "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=500&q=80",
+    "name": "Heavy Commercial Multi-Leaf Spring Suspension Pack",
+    "sku": "SKU-AU-08",
+    "slug": "heavy-commercial-multi-leaf-spring-au-08",
+    "categoryName": "Automotive & Spare Parts",
+    "subcategory": "Suspension & Steering",
+    "brand": "Gabriel",
+    "description": "Heavy-duty parabolic 9-leaf spring assembly fabricated from heat-treated manganese spring steel for commercial transport trailers.",
+    "price": 8200,
+    "mrp": 10500,
+    "discount": 21,
+    "stock": 16,
+    "rating": 4.5,
+    "reviewCount": 23,
+    "image": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=500&q=80",
     "images": [
-      "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=500&q=80",
-      "/images/card-electronics-clean.png"
+      "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=500&q=80",
+      "/images/prod-shockabsorber.png"
     ],
     "specs": {
-      "Mobility": "Rubber Tank Track All-Terrain System",
-      "Compute": "Edge AI 21 TOPS Neural Engine",
-      "Battery": "48V 30Ah Lithium (8h Operating Time)",
-      "Sensors": "3D LiDAR + Stereoscopic Depth Cameras"
+      "Leaves Count": "9 Leaves",
+      "Leaf Width": "75 mm",
+      "Payload Rating": "3,500 kg per Pack",
+      "Material": "Grade 55Si7 Manganese Steel"
     },
     "highlights": [
-      "Navigates High-Density Crop Furrows",
-      "Detects Early-Stage Weeds with 98% Accuracy",
-      "Autonomous Solar Docking Recharging",
-      "Wireless 4G Live Video Stream & Control"
+      "Shot-Peened & Anti-Corrosion Zinc Primed",
+      "High Fatigue Resistance Under Max Payloads",
+      "Includes Center Pin & U-Bolt Clamping Kit",
+      "OEM Fitment for Commercial Utility Trailers"
     ]
   },
   {
@@ -1392,35 +1417,35 @@
     ]
   },
   {
-    "name": "Vented Heavy Duty Front Brake Disc Rotors Pair",
-    "sku": "SKU-AU-05",
-    "slug": "vented-front-brake-disc-rotors-pair-au-05",
-    "categoryName": "Automotive & Spare Parts",
-    "subcategory": "Braking Systems",
-    "brand": "Bosch",
-    "description": "Precision balanced G3000 high-carbon gray iron vented brake rotors providing maximum cooling airflow and warp resistance under loaded descents.",
-    "price": 4200,
-    "mrp": 5400,
-    "discount": 22,
-    "stock": 30,
-    "rating": 4.8,
-    "reviewCount": 36,
-    "image": "https://images.unsplash.com/photo-1600705722908-bab1e61c0b4d?auto=format&fit=crop&w=500&q=80",
+    "name": "Autonomous AI Field Scouting Rover with Optical Cameras",
+    "sku": "SKU-EL-18",
+    "slug": "autonomous-ai-field-scouting-rover-el-18",
+    "categoryName": "Electronics & Gadgets",
+    "subcategory": "Drones & Robotics",
+    "brand": "GROVE Tech",
+    "description": "All-terrain robotic field rover with tracked tread suspension, dual RGB-D stereoscopic cameras, and edge AI processor for automated weed identification.",
+    "price": 95000,
+    "mrp": 110000,
+    "discount": 14,
+    "stock": 10,
+    "rating": 4.7,
+    "reviewCount": 11,
+    "image": "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=500&q=80",
     "images": [
-      "https://images.unsplash.com/photo-1600705722908-bab1e61c0b4d?auto=format&fit=crop&w=500&q=80",
-      "/images/prod-brakepads.png"
+      "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=500&q=80",
+      "/images/card-electronics-clean.png"
     ],
     "specs": {
-      "Diameter": "300 mm",
-      "Thickness": "28 mm Vented",
-      "Material": "High-Carbon G3000 Alloy Gray Cast Iron",
-      "Coating": "Anti-Rust Zinc Dichromate"
+      "Mobility": "Rubber Tank Track All-Terrain System",
+      "Compute": "Edge AI 21 TOPS Neural Engine",
+      "Battery": "48V 30Ah Lithium (8h Operating Time)",
+      "Sensors": "3D LiDAR + Stereoscopic Depth Cameras"
     },
     "highlights": [
-      "Directional Cooling Vane Architecture",
-      "Precision Mill-Balanced Against Brake Shimmy",
-      "Resists Thermal Cracking Under 700°C",
-      "Direct Bolt-On OEM Standard Replacement"
+      "Navigates High-Density Crop Furrows",
+      "Detects Early-Stage Weeds with 98% Accuracy",
+      "Autonomous Solar Docking Recharging",
+      "Wireless 4G Live Video Stream & Control"
     ]
   },
   {

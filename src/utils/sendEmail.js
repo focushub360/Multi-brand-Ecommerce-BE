@@ -7,6 +7,14 @@ const getEmailFrom = () => {
   return raw.replace(/^"(.*)"$/, '$1');
 };
 
+const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+}[character]));
+
 /**
  * Core Email Dispatcher
  */
@@ -103,6 +111,51 @@ export const sendDealerApprovalEmail = async ({
   const text = `Congratulations ${ownerName}!\n\nYour dealership application for ${businessName} has been approved by GROVE Platform Administration.\n\nTemporary One-Time Password: ${temporaryPassword}\nLogin Email: ${to}\nValid for ${expiryHours} hours.\n\nSign in to set your permanent password: ${loginUrl}\n\nGROVE Marketplace Partner Desk`;
 
   return await sendEmail({ to, subject, html, text });
+};
+
+/**
+ * New Dealer Application Notification (Sent to Admin)
+ */
+export const sendDealerApplicationNotification = async ({
+  dealerCode,
+  businessName,
+  ownerName,
+  officialEmail,
+  phone,
+  primaryCategoryName,
+  gstin
+}) => {
+  const subject = '[GROVE] New dealer application received';
+  const actionUrl = `${(env.CLIENT_URL || 'http://localhost:5174').replace(/\/+$/, '')}/admin/dealers`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
+      <h2>New Dealer Application</h2>
+      <p>A new dealer application is ready for review.</p>
+      <ul>
+        <li><strong>Business:</strong> ${escapeHtml(businessName)}</li>
+        <li><strong>Dealer code:</strong> ${escapeHtml(dealerCode)}</li>
+        <li><strong>Contact:</strong> ${escapeHtml(ownerName)}</li>
+        <li><strong>Email:</strong> ${escapeHtml(officialEmail)}</li>
+        <li><strong>Phone:</strong> ${escapeHtml(phone)}</li>
+        <li><strong>Category:</strong> ${escapeHtml(primaryCategoryName)}</li>
+        <li><strong>GSTIN:</strong> ${escapeHtml(gstin)}</li>
+      </ul>
+      <p><a href="${escapeHtml(actionUrl)}">Review applications in Admin</a></p>
+    </div>
+  `;
+  const text = [
+    'A new dealer application is ready for review.',
+    `Business: ${businessName}`,
+    `Dealer code: ${dealerCode}`,
+    `Contact: ${ownerName}`,
+    `Email: ${officialEmail}`,
+    `Phone: ${phone}`,
+    `Category: ${primaryCategoryName}`,
+    `GSTIN: ${gstin}`,
+    `Review applications: ${actionUrl}`
+  ].join('\n');
+
+  return sendEmail({ to: env.ADMIN_EMAIL, subject, html, text });
 };
 
 /**

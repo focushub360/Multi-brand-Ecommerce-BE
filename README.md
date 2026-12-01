@@ -86,7 +86,15 @@ JWT_ACCESS_SECRET=your_jwt_access_secret_key_minimum_32_characters_long
 JWT_REFRESH_SECRET=your_jwt_refresh_secret_key_minimum_32_characters_long
 ADMIN_EMAIL=admin@grove.com
 ADMIN_PASSWORD=Admin@123
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-smtp-username
+SMTP_PASSWORD=your-smtp-password
+EMAIL_FROM="GROVE Support <support@example.com>"
 ```
+
+Configure valid SMTP credentials to send dealer application and account emails. If the SMTP server rejects authentication, check the SMTP username/password (some providers require an app password) and the host/port settings in the backend logs.
 
 ### 3. Start Development Server
 ```bash

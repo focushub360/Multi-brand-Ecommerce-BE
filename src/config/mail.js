@@ -4,21 +4,23 @@ import { env } from './env.js';
 // Do NOT cache — always build fresh from current env values
 export const getMailTransporter = async () => {
   if (!env.SMTP_USER || !env.SMTP_PASSWORD) {
-    console.warn('⚠️  SMTP credentials missing — falling back to mock email logger.');
-    return {
-      sendMail: async (options) => {
-        console.log('\n📧 [Mock Email — No SMTP Configured]');
-        console.log('  To:', options.to);
-        console.log('  Subject:', options.subject);
-        return { messageId: 'mock-no-smtp-' + Date.now() };
-      }
-    };
+    throw new Error('SMTP credentials missing. Configure SMTP_USER and SMTP_PASSWORD to send email.');
+  }
+
+  const secure = env.SMTP_PORT === 465
+    ? true
+    : env.SMTP_PORT === 587
+      ? false
+      : env.SMTP_SECURE;
+
+  if (secure !== env.SMTP_SECURE) {
+    console.warn(`SMTP port ${env.SMTP_PORT} requires secure=${secure}; overriding SMTP_SECURE=${env.SMTP_SECURE}.`);
   }
 
   const transporter = nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
-    secure: env.SMTP_SECURE, // true = SSL on port 465
+    secure,
     auth: {
       user: env.SMTP_USER,
       pass: env.SMTP_PASSWORD

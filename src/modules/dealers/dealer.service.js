@@ -6,9 +6,14 @@ import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { generateSecurePassword } from '../../utils/generatePassword.js';
 import { hashPassword } from '../../utils/passwordHash.js';
-import { sendDealerApprovalEmail, sendDealerRejectionEmail } from '../../utils/sendEmail.js';
+import {
+  sendDealerApprovalEmail,
+  sendDealerApplicationNotification,
+  sendDealerRejectionEmail
+} from '../../utils/sendEmail.js';
 import { NotificationService } from '../admin/service/notification.service.js';
 import { AdminNotification } from '../admin/models/adminNotification.model.js';
+import { AdminSettings } from '../admin/models/adminSettings.model.js';
 import { AdminService } from '../admin/service/admin.service.js';
 
 export class DealerService {
@@ -98,6 +103,10 @@ export class DealerService {
       ]
     });
 
+    const adminSettings = await AdminSettings.findOne()
+      .select('notifications.emailOnNewKyc')
+      .lean();
+
     await dealer.save();
 
     // Trigger Admin Notification for the Bell Icon
@@ -114,6 +123,22 @@ export class DealerService {
       actionUrl: '/admin/dealers',
       metadata: { gstin: dealer.gstin, phone: dealer.phone }
     });
+
+    if (adminSettings?.notifications?.emailOnNewKyc !== false) {
+      const emailResult = await sendDealerApplicationNotification({
+        dealerCode: dealer.dealerCode,
+        businessName: dealer.businessName,
+        ownerName: dealer.ownerName,
+        officialEmail: dealer.officialEmail,
+        phone: dealer.phone,
+        primaryCategoryName: dealer.primaryCategoryName,
+        gstin: dealer.gstin
+      });
+
+      if (!emailResult.success) {
+        console.error(`Dealer application email notification failed: ${emailResult.error}`);
+      }
+    }
 
     return {
       dealerCode: dealer.dealerCode,
@@ -145,8 +170,9 @@ export class DealerService {
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // exactly 24 hours
 
     // 2. Dispatch credentials via Nodemailer
+    let emailSent = false;
     try {
-     console.log(`📨 [DEALER APPROVAL] Sending email to: ${dealer.officialEmail}`);
+      console.log(`📨 [DEALER APPROVAL] Sending email to: ${dealer.officialEmail}`);
       const mailRes = await sendDealerApprovalEmail({
         to: dealer.officialEmail,
         ownerName: dealer.ownerName,
@@ -154,7 +180,12 @@ export class DealerService {
         temporaryPassword,
         expiryHours: 24
       });
-      console.log(`✅ [DEALER APPROVAL] Email successfully sent:`, mailRes);
+      emailSent = mailRes?.success === true;
+      if (emailSent) {
+        console.log(`✅ [DEALER APPROVAL] Email successfully sent: ${mailRes.messageId}`);
+      } else {
+        console.error('❌ [DEALER APPROVAL] Email delivery failed:', mailRes?.error || 'Mailer did not confirm delivery.');
+      }
     } catch (emailErr) {
       console.error(`❌ [DEALER APPROVAL] Email delivery failed:`, emailErr.message);
     }
@@ -202,7 +233,10 @@ export class DealerService {
     }
 
     return {
-      message: `Dealer '${dealer.businessName}' successfully approved. Credentials dispatched to ${dealer.officialEmail}.`,
+      message: emailSent
+        ? `Dealer '${dealer.businessName}' approved. Credentials emailed to ${dealer.officialEmail}.`
+        : `Dealer '${dealer.businessName}' approved, but the credential email failed. Check SMTP configuration and reset credentials to resend.`,
+      emailSent,
       dealer: {
         id: dealer._id,
         dealerCode: dealer.dealerCode,
@@ -583,7 +617,7 @@ static async rejectDealer(dealerId, adminUser, reason) {
         to: dealer.officialEmail, ownerName: dealer.ownerName, businessName: dealer.businessName,
         temporaryPassword, expiryHours: 24
       });
-      emailSent = result?.success !== false;
+      emailSent = result?.success === true;
     } catch (error) {
       console.error('Dealer credential reset email failed:', error.message);
     }
