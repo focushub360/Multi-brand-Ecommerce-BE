@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 export const adminProductIdParamsSchema = z.object({ params: z.object({ id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid product ID.') }) });
 
+const returnPolicySchema = z.object({
+  returnType: z.enum(['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND']).optional(),
+  allowedReturnTypes: z.array(z.enum(['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'])).min(1).max(4).optional(),
+  allowedReturnReasons: z.array(z.string().trim().min(2).max(200)).max(20).optional(),
+  returnWindowDays: z.coerce.number().int().min(0).max(90).optional()
+}).optional();
+
 export const createProductSchema = z.object({
   body: z.object({
     name: z.string({ required_error: 'Product name is required' }).trim().min(2).max(160),
@@ -25,7 +32,8 @@ export const createProductSchema = z.object({
     specs: z.record(z.any()).optional(),
     specifications: z.record(z.any()).optional(),
     highlights: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
-    warranty: z.string().trim().max(200).optional()
+    warranty: z.string().trim().max(200).optional(),
+    returnPolicy: returnPolicySchema
   }).strict().refine((body) => body.mrp === undefined || body.mrp >= body.price, 'MRP must be equal to or higher than selling price.')
 });
 
@@ -48,7 +56,8 @@ export const updateProductSchema = z.object({
     specs: z.record(z.any()).optional(),
     specifications: z.record(z.any()).optional(),
     highlights: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
-    warranty: z.string().trim().max(200).optional()
+    warranty: z.string().trim().max(200).optional(),
+    returnPolicy: returnPolicySchema
   }).strict().refine((body) => Object.keys(body).length > 0, 'At least one product field must be provided.')
 });
 

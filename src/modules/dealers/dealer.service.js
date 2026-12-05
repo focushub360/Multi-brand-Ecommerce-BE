@@ -1,6 +1,8 @@
 import { Dealer } from './dealer.model.js';
 import { User } from '../users/user.model.js';
 import { Category } from '../categories/category.model.js';
+import { Product } from '../products/product.model.js';
+import { ProductService } from '../products/product.service.js';
 import { DEALER_STATUS } from '../../constants/dealerStatus.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -25,35 +27,37 @@ export class DealerService {
     const cleanGstin = data.gstin.toUpperCase().trim();
 
     // 1. Check duplicate email in Dealers or Users
-    const existingDealer = await Dealer.findOne({
-      $or: [{ officialEmail: cleanEmail }, { gstin: cleanGstin }]
-    });
+    const [existingDealer, existingUser, category, adminSettings] = await Promise.all([
+      Dealer.findOne({
+        $or: [{ officialEmail: cleanEmail }, { gstin: cleanGstin }]
+      }).lean(),
+      User.findOne({ email: cleanEmail }).lean(),
+      data.primaryCategory.match(/^[0-9a-fA-F]{24}$/)
+        ? Category.findById(data.primaryCategory).lean()
+        : Category.findOne({
+            $or: [
+              { name: data.primaryCategory },
+              { slug: data.primaryCategory.toLowerCase().replace(/ & /g, '-').replace(/\s+/g, '-') }
+            ]
+          }).lean(),
+      AdminSettings.findOne().select('notifications.emailOnNewKyc').lean()
+    ]);
+
     if (existingDealer) {
-      if (existingDealer.officialEmail.toLowerCase() === cleanEmail) {
+      if (existingDealer.officialEmail?.toLowerCase() === cleanEmail) {
         throw ApiError.conflict('Dealer email already exists.');
       }
-      if (existingDealer.gstin.toUpperCase() === cleanGstin) {
+      if (existingDealer.gstin?.toUpperCase() === cleanGstin) {
         throw ApiError.conflict('A dealership with this GSTIN is already registered.');
       }
     }
 
-    const existingUser = await User.findOne({ email: cleanEmail });
     if (existingUser) {
       if (existingUser.role === ROLES.DEALER) {
         await User.deleteOne({ _id: existingUser._id });
       } else {
         throw ApiError.conflict('Dealer email already exists.');
       }
-    }
-
-    // 2. Resolve Primary Category
-    let category = null;
-    if (data.primaryCategory.match(/^[0-9a-fA-F]{24}$/)) {
-      category = await Category.findById(data.primaryCategory);
-    } else {
-      category = await Category.findOne({
-        $or: [{ name: data.primaryCategory }, { slug: data.primaryCategory.toLowerCase().replace(/ & /g, '-').replace(/\s+/g, '-') }]
-      });
     }
 
     if (!category) {
@@ -103,41 +107,67 @@ export class DealerService {
       ]
     });
 
-    const adminSettings = await AdminSettings.findOne()
-      .select('notifications.emailOnNewKyc')
-      .lean();
+    try {
+      await dealer.save();
+    } catch (err) {
+      if (err?.code === 11000 && err?.keyPattern?.lastLogin) {
+        await Dealer.collection.dropIndex('lastLogin_1').catch(() => {});
+        await dealer.save();
+      } else {
+        throw err;
+      }
+    }
 
-    await dealer.save();
-
-    // Trigger Admin Notification for the Bell Icon
-    await NotificationService.createNotification({
-      sourceType: 'DEALER',
-      sourceId: dealer._id,
-      sourceName: dealer.businessName,
-      category: 'DEALER_ONBOARDING',
-      priority: 'NORMAL',
-      title: 'New Dealer Application Submitted',
-      message: `${dealer.businessName} (${dealer.ownerName}) applied under ${dealer.primaryCategoryName}.`,
-      entityType: 'dealer',
-      entityId: dealer._id.toString(),
-      actionUrl: '/admin/dealers',
-      metadata: { gstin: dealer.gstin, phone: dealer.phone }
-    });
+    // Non-blocking on long-lived servers; bounded wait on serverless (Vercel/Lambda)
+    // so the runtime doesn't freeze before email/notification dispatch finishes.
+    const backgroundTasks = [
+      NotificationService.createNotification({
+        sourceType: 'DEALER',
+        sourceId: dealer._id,
+        sourceName: dealer.businessName,
+        category: 'DEALER_ONBOARDING',
+        priority: 'NORMAL',
+        title: 'New Dealer Application Submitted',
+        message: `${dealer.businessName} (${dealer.ownerName}) applied under ${dealer.primaryCategoryName}.`,
+        entityType: 'dealer',
+        entityId: dealer._id.toString(),
+        actionUrl: '/admin/dealers',
+        metadata: { gstin: dealer.gstin, phone: dealer.phone }
+      }).catch((err) => {
+        console.error('Dealer application admin notification failed:', err.message);
+      })
+    ];
 
     if (adminSettings?.notifications?.emailOnNewKyc !== false) {
-      const emailResult = await sendDealerApplicationNotification({
-        dealerCode: dealer.dealerCode,
-        businessName: dealer.businessName,
-        ownerName: dealer.ownerName,
-        officialEmail: dealer.officialEmail,
-        phone: dealer.phone,
-        primaryCategoryName: dealer.primaryCategoryName,
-        gstin: dealer.gstin
-      });
+      backgroundTasks.push(
+        sendDealerApplicationNotification({
+          dealerCode: dealer.dealerCode,
+          businessName: dealer.businessName,
+          ownerName: dealer.ownerName,
+          officialEmail: dealer.officialEmail,
+          phone: dealer.phone,
+          primaryCategoryName: dealer.primaryCategoryName,
+          gstin: dealer.gstin
+        })
+          .then((emailResult) => {
+            if (emailResult && !emailResult.success) {
+              console.error(`Dealer application email notification failed: ${emailResult.error}`);
+            }
+          })
+          .catch((err) => {
+            console.error(`Dealer application email notification failed: ${err.message}`);
+          })
+      );
+    }
 
-      if (!emailResult.success) {
-        console.error(`Dealer application email notification failed: ${emailResult.error}`);
-      }
+    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      let timer;
+      await Promise.race([
+        Promise.allSettled(backgroundTasks),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 5000);
+        })
+      ]).finally(() => clearTimeout(timer));
     }
 
     return {
@@ -390,8 +420,14 @@ static async rejectDealer(dealerId, adminUser, reason) {
       throw ApiError.notFound('Dealer not found.');
     }
 
+    const previousBusinessName = dealer.businessName;
+
     if (settingsData.businessName !== undefined) {
-      dealer.businessName = settingsData.businessName.trim();
+      const trimmedName = String(settingsData.businessName).trim();
+      if (!trimmedName) {
+        throw ApiError.badRequest('Store name cannot be empty.');
+      }
+      dealer.businessName = trimmedName;
     }
     if (settingsData.warehouseAddress !== undefined) {
       dealer.warehouseAddress = settingsData.warehouseAddress.trim();
@@ -419,6 +455,16 @@ static async rejectDealer(dealerId, adminUser, reason) {
     if (settingsData.isOpen !== undefined) dealer.storeSettings.isOpen = settingsData.isOpen;
 
     await dealer.save();
+
+    if (dealer.businessName && dealer.businessName !== previousBusinessName) {
+      await Product.updateMany(
+        { dealer: dealer._id },
+        { $set: { dealerName: dealer.businessName } }
+      );
+      ProductService.syncProductsJson().catch((err) => {
+        console.warn('[DealerService.updateStoreSettings] syncProductsJson failed:', err.message);
+      });
+    }
 
     return {
       message: 'Store settings updated successfully.',
@@ -508,6 +554,40 @@ static async rejectDealer(dealerId, adminUser, reason) {
   }
 
   /**
+   * Dealer Confirms Onboarding Completion (Password Updated + Bank Details Submitted)
+   */
+  static async confirmOnboarding(dealerId) {
+    const dealer = await Dealer.findById(dealerId);
+    if (!dealer) {
+      throw ApiError.notFound('Dealer not found.');
+    }
+
+    if (dealer.mustChangePassword) {
+      throw ApiError.badRequest('Please update your temporary password before confirming onboarding.');
+    }
+
+    if (!dealer.bankDetails?.accountNumber || !dealer.bankDetails?.ifsc) {
+      throw ApiError.badRequest('Please submit your settlement bank details before confirming onboarding.');
+    }
+
+    dealer.onboardingConfirmed = true;
+    dealer.onboardingConfirmedAt = new Date();
+    dealer.approvalHistory.push({
+      action: 'DETAILS_UPDATED',
+      timestamp: new Date(),
+      reason: 'Dealer confirmed onboarding steps (password updated & bank details submitted)'
+    });
+
+    await dealer.save();
+
+    return {
+      message: 'Onboarding confirmed successfully. Admin can now verify your KYC.',
+      onboardingConfirmed: dealer.onboardingConfirmed,
+      onboardingConfirmedAt: dealer.onboardingConfirmedAt
+    };
+  }
+
+  /**
    * Admin Verifies Dealer KYC & Settlement Bank Account
    * Transitions status from PENDING_KYC to APPROVED and bankVerificationStatus to VERIFIED.
    */
@@ -519,6 +599,10 @@ static async rejectDealer(dealerId, adminUser, reason) {
 
     if (dealer.status === DEALER_STATUS.APPROVED && dealer.bankVerificationStatus === 'VERIFIED') {
       throw ApiError.badRequest('Dealer KYC and settlement account are already approved and verified.');
+    }
+
+    if (!dealer.onboardingConfirmed) {
+      throw ApiError.badRequest('Dealer must complete password update, submit bank details, and confirm onboarding before KYC verification.');
     }
 
     dealer.status = DEALER_STATUS.APPROVED;
@@ -692,6 +776,34 @@ static async rejectDealer(dealerId, adminUser, reason) {
       Dealer.countDocuments(query)
     ]);
     return { dealers, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+  }
+
+  static async recordSync(dealerId, target = 'all') {
+    const now = new Date();
+    const updates = {};
+    if (target === 'orders' || target === 'all') {
+      updates.lastOrdersSyncedAt = now;
+    }
+    if (target === 'analytics' || target === 'all') {
+      updates.lastAnalyticsSyncedAt = now;
+    }
+
+    const updated = await Dealer.findByIdAndUpdate(
+      dealerId,
+      { $set: updates },
+      { new: true }
+    )
+      .select('lastOrdersSyncedAt lastAnalyticsSyncedAt')
+      .lean();
+
+    if (!updated) {
+      throw ApiError.notFound('Dealer not found.');
+    }
+
+    return {
+      lastOrdersSyncedAt: updated.lastOrdersSyncedAt || null,
+      lastAnalyticsSyncedAt: updated.lastAnalyticsSyncedAt || null
+    };
   }
 }
 

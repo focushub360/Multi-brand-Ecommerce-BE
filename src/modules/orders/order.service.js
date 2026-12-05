@@ -1,5 +1,6 @@
 import { Order } from './order.model.js';
 import { DealerOrder } from './dealerOrder.model.js';
+import { Dealer } from '../dealers/dealer.model.js';
 import { Product } from '../products/product.model.js';
 import { Address } from '../addresses/address.model.js';
 import { User } from '../users/user.model.js';
@@ -83,7 +84,11 @@ export class OrderService {
         dealerCode: product.dealerCode,
         dealerName: product.dealer.businessName || product.dealerName,
         image: product.image,
-        subtotal: lineSubtotal
+        subtotal: lineSubtotal,
+        returnPolicy: product.returnPolicy || {
+          returnType: 'RETURN_AND_REFUND',
+          returnWindowDays: 7
+        }
       };
 
       validatedItems.push(itemSnapshot);
@@ -268,6 +273,7 @@ export class OrderService {
 
     const [orders, total] = await Promise.all([
       Order.find({ customer: userId })
+        .populate('items.product', 'returnPolicy')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -299,6 +305,7 @@ export class OrderService {
 
     const order = await Order.findOne(query)
       .populate('dealerOrders')
+      .populate('items.product', 'returnPolicy')
       .lean();
 
     if (!order) throw ApiError.notFound('Order not found.');
@@ -372,6 +379,132 @@ export class OrderService {
         reason: `Stock restored upon cancellation of order ${order.orderNumber}`,
         performedBy: userId
       });
+    }
+
+    return order;
+  }
+
+  /**
+   * Customer Request Return / Replacement for a Delivered Order Item
+   */
+  static async requestItemReturn(userId, orderIdOrNumber, { productId, requestedAction, reason, comments = '' }) {
+    const query = { customer: userId };
+    if (String(orderIdOrNumber).match(/^[0-9a-fA-F]{24}$/)) {
+      query._id = orderIdOrNumber;
+    } else {
+      query.orderNumber = orderIdOrNumber;
+    }
+
+    const order = await Order.findOne(query);
+    if (!order) throw ApiError.notFound('Order not found.');
+
+    if (order.orderStatus !== 'Delivered' && order.orderStatus !== 'Return Requested') {
+      throw ApiError.badRequest('Returns can only be requested for delivered orders.');
+    }
+
+    const targetItem = (order.items || []).find(
+      (i) => String(i.product) === String(productId) || String(i._id) === String(productId)
+    );
+    if (!targetItem) {
+      throw ApiError.notFound('Product item not found in this order.');
+    }
+
+    if (targetItem.returnStatus && targetItem.returnStatus !== 'None') {
+      throw ApiError.badRequest(`A return has already been ${targetItem.returnStatus.toLowerCase()} for this item.`);
+    }
+
+    // Resolve policy from item snapshot or live Product document
+    let policy = targetItem.returnPolicy;
+    if (!policy || !policy.returnType) {
+      const prodDoc = await Product.findById(targetItem.product).select('returnPolicy').lean();
+      policy = prodDoc?.returnPolicy || { returnType: 'RETURN_AND_REFUND', allowedReturnTypes: ['RETURN_AND_REFUND'], returnWindowDays: 7 };
+    }
+
+    const allowedTypes = Array.isArray(policy.allowedReturnTypes) && policy.allowedReturnTypes.length > 0
+      ? policy.allowedReturnTypes
+      : [policy.returnType || 'RETURN_AND_REFUND'];
+
+    if (allowedTypes.includes('NO_RETURN') || Number(policy.returnWindowDays || 0) <= 0) {
+      throw ApiError.badRequest('This product is non-returnable.');
+    }
+
+    const chosenAction = requestedAction && allowedTypes.includes(requestedAction)
+      ? requestedAction
+      : (requestedAction ? null : allowedTypes[0]);
+
+    if (!chosenAction) {
+      throw ApiError.badRequest('Selected return option is not allowed for this product.');
+    }
+
+    const deliveredEvent = [...(order.timeline || [])]
+      .reverse()
+      .find((t) => t.status === 'Delivered');
+    const deliveredAt = deliveredEvent?.timestamp || order.updatedAt || order.createdAt;
+    const daysSinceDelivery = (Date.now() - new Date(deliveredAt).getTime()) / (1000 * 60 * 60 * 24);
+    if (daysSinceDelivery > Number(policy.returnWindowDays)) {
+      throw ApiError.badRequest(`The ${policy.returnWindowDays}-day return window for this item has expired.`);
+    }
+
+    if (chosenAction === 'DAMAGED_ONLY') {
+      const lowerReason = String(reason || '').toLowerCase();
+      const allowedDamageKeywords = ['damage', 'defect', 'broken', 'wrong', 'not working', 'missing'];
+      if (!allowedDamageKeywords.some((kw) => lowerReason.includes(kw))) {
+        throw ApiError.badRequest('This product only allows returns for damaged, defective, or wrong items.');
+      }
+    }
+
+    if (Array.isArray(policy.allowedReturnReasons) && policy.allowedReturnReasons.length > 0) {
+      const cleanReason = String(reason || '').trim();
+      if (!policy.allowedReturnReasons.includes(cleanReason)) {
+        throw ApiError.badRequest('Selected return reason is not allowed for this product.');
+      }
+    }
+
+    const now = new Date();
+    targetItem.returnPolicy = { ...policy, allowedReturnTypes: allowedTypes };
+    targetItem.returnStatus = 'Requested';
+    targetItem.returnRequestedAction = chosenAction;
+    targetItem.returnReason = String(reason).trim();
+    targetItem.returnComments = String(comments || '').trim();
+    targetItem.returnRequestedAt = now;
+
+    order.orderStatus = 'Return Requested';
+    order.timeline.push({
+      status: 'Return Requested',
+      title: `Return Requested: ${targetItem.name}`,
+      note: `Option: ${chosenAction} | Reason: ${targetItem.returnReason}`,
+      timestamp: now
+    });
+
+    await order.save();
+
+    if (order.dealerOrders?.length > 0 && targetItem.dealer) {
+      const dealerSubOrders = await DealerOrder.find({
+        _id: { $in: order.dealerOrders },
+        dealer: targetItem.dealer
+      });
+
+      for (const sub of dealerSubOrders) {
+        sub.orderStatus = 'Return Requested';
+        const subItem = (sub.items || []).find(
+          (si) => String(si.product) === String(targetItem.product) || si.sku === targetItem.sku
+        );
+        if (subItem) {
+          subItem.returnPolicy = targetItem.returnPolicy;
+          subItem.returnStatus = 'Requested';
+          subItem.returnRequestedAction = chosenAction;
+          subItem.returnReason = targetItem.returnReason;
+          subItem.returnComments = targetItem.returnComments;
+          subItem.returnRequestedAt = now;
+        }
+        sub.timeline.push({
+          status: 'Return Requested',
+          title: `Customer Return Requested (${targetItem.sku})`,
+          note: `Option: ${chosenAction} | Reason: ${targetItem.returnReason}${targetItem.returnComments ? ` — ${targetItem.returnComments}` : ''}`,
+          timestamp: now
+        });
+        await sub.save();
+      }
     }
 
     return order;
@@ -487,6 +620,13 @@ export class OrderService {
     const subOrder = await DealerOrder.findOne(query);
     if (!subOrder) throw ApiError.notFound('Suborder not found for your dealership.');
 
+    if (subOrder.dealer) {
+      const dealer = await Dealer.findById(subOrder.dealer).select('storeSettings.isOpen').lean();
+      if (dealer?.storeSettings?.isOpen === false) {
+        throw ApiError.forbidden('Store is currently closed (Accepting Orders is OFF). Turn Store Status ON to process orders.');
+      }
+    }
+
     const oldStatus = subOrder.orderStatus;
     const newStatus = data.orderStatus;
 
@@ -494,6 +634,16 @@ export class OrderService {
     if (data.trackingNumber) subOrder.trackingNumber = data.trackingNumber;
     if (data.fulfillmentPartner) subOrder.fulfillmentPartner = data.fulfillmentPartner;
     if (data.estimatedDelivery) subOrder.estimatedDelivery = data.estimatedDelivery;
+
+    const isReturnLifecycle = ['Return Requested', 'Return Approved', 'Return Rejected', 'Return Completed'].includes(newStatus);
+    if (isReturnLifecycle) {
+      const mappedReturnStatus = newStatus.replace('Return ', '');
+      (subOrder.items || []).forEach((si) => {
+        if (si.returnStatus && si.returnStatus !== 'None') {
+          si.returnStatus = mappedReturnStatus;
+        }
+      });
+    }
 
     subOrder.timeline.push({
       status: newStatus,
@@ -510,7 +660,25 @@ export class OrderService {
     const anyOutForDelivery = allSiblings.some((s) => s.orderStatus === 'Out for Delivery');
     const anyShipped = allSiblings.some((s) => s.orderStatus === 'Shipped' || s.orderStatus === 'In Transit');
 
-    if (allDelivered) {
+    if (isReturnLifecycle) {
+      const parentOrder = await Order.findById(subOrder.parentOrder);
+      if (parentOrder) {
+        parentOrder.orderStatus = newStatus;
+        const mappedReturnStatus = newStatus.replace('Return ', '');
+        (parentOrder.items || []).forEach((item) => {
+          if (String(item.dealer) === String(subOrder.dealer) && item.returnStatus && item.returnStatus !== 'None') {
+            item.returnStatus = mappedReturnStatus;
+          }
+        });
+        parentOrder.timeline.push({
+          status: newStatus,
+          title: newStatus,
+          note: `Dealer updated return lifecycle to ${newStatus}.`,
+          timestamp: new Date()
+        });
+        await parentOrder.save();
+      }
+    } else if (allDelivered) {
       await Order.findByIdAndUpdate(subOrder.parentOrder, {
         orderStatus: 'Delivered',
         $push: { timeline: { status: 'Delivered', title: 'Delivered', note: 'All items delivered successfully.', timestamp: new Date() } }

@@ -128,8 +128,11 @@ async function seedDatabase() {
       commissionRate: 4.0,
       status: 'Active',
       subcategories: [
-        { name: 'Daily Essentials', slug: 'daily-essentials', description: 'Grains, oils, and pulses' },
-        { name: 'Organic Produce', slug: 'organic-produce', description: 'Farm fresh fruits and vegetables' }
+        { name: 'Fresh Produce & Vegetables', slug: 'fresh-produce', description: 'Farm fresh fruits, leafy greens, and seasonal vegetables' },
+        { name: 'Grains, Pulses & Rice', slug: 'grains-pulses', description: 'Aged basmati rice, organic dals, millets, and whole grains' },
+        { name: 'Cold-Pressed Oils & Ghee', slug: 'oils-ghee', description: 'Wood-pressed cooking oils and pure A2 cow ghee' },
+        { name: 'Spices & Condiments', slug: 'spices-condiments', description: 'Single-origin whole spices, masalas, and raw honey' },
+        { name: 'Dairy & Pantry Staples', slug: 'dairy-pantry', description: 'Artisanal jaggery, tea, coffee, nuts, and daily essentials' }
       ]
     }
   ]);
@@ -367,6 +370,55 @@ async function seedDatabase() {
   });
   console.log(`✅ Created Dealer 4 (Groceries):   ${dealer4Entity.businessName} (${dealer4Entity.dealerCode})\n`);
 
+  // Dealer 5 - Groceries (Extra Grocery Dealer)
+  const dealer5Entity = await Dealer.create({
+    dealerCode: 'DEALER_005',
+    businessName: 'GreenBasket Regional Grocers',
+    businessType: 'Authorized Dealer',
+    primaryCategory: grocCat._id,
+    primaryCategoryName: grocCat.name,
+    ownerName: 'Dealer Five',
+    officialEmail: 'dealer5@grove.com',
+    password: 'Password@123',
+    phone: '+91 98450 54321',
+    gstin: '29LMNOP3456Q1Z7',
+    pan: 'LMNOP3456Q',
+    businessAddress: {
+      address: 'Plot 28, Yeshwanthpur Agri-Food Hub',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560022'
+    },
+    warehouseAddress: 'Plot 28, Yeshwanthpur Agri-Food Hub, Bengaluru - 560022',
+    location: {
+      type: 'Point',
+      coordinates: [77.5542, 13.0285]
+    },
+    status: DEALER_STATUS.APPROVED,
+    bankVerificationStatus: 'VERIFIED',
+    mustChangePassword: false,
+    tier: 'Gold Tier',
+    commissionRate: 4.0,
+    bankDetails: {
+      accountName: 'GreenBasket Regional Grocers Pvt Ltd',
+      accountNumber: '987654321102',
+      ifsc: 'HDFC0002468',
+      bankName: 'HDFC Bank'
+    },
+    kycDocuments: [
+      { name: 'GSTIN Registration Certificate', url: 'https://grove.internal/docs/gstin-gr2.pdf', status: 'Verified' },
+      { name: 'FSSAI Food License', url: 'https://grove.internal/docs/fssai-gr2.pdf', status: 'Verified' }
+    ],
+    storeSettings: {
+      tagline: 'Cold-Pressed Oils, Heritage Grains & Daily Staples',
+      description: 'Verified regional grocery supplier delivering pure spices, unpolished pulses, and pantry staples across India.',
+      operatingHours: 'Mon - Sun: 06:30 AM - 09:30 PM',
+      isOpen: true,
+      fulfillmentSLA: 99.6
+    }
+  });
+  console.log(`✅ Created Dealer 5 (Groceries):   ${dealer5Entity.businessName} (${dealer5Entity.dealerCode})\n`);
+
   // 5. Seed Catalog Products loaded directly from data/seed-products.json
   console.log('📦 Loading and Seeding Products from data/seed-products.json...');
   const seedProductsRaw = JSON.parse(
@@ -384,12 +436,20 @@ async function seedDatabase() {
     ['DEALER_001', dealerEntity],
     ['DEALER_002', dealer2Entity],
     ['DEALER_003', dealer3Entity],
-    ['DEALER_004', dealer4Entity]
+    ['DEALER_004', dealer4Entity],
+    ['DEALER_005', dealer5Entity]
+  ]);
+
+  const dealerByCategoryMap = new Map([
+    ['Agriculture & Farming', dealerEntity],
+    ['Electronics & Gadgets', dealer2Entity],
+    ['Automotive & Spare Parts', dealer3Entity],
+    ['Groceries', dealer4Entity]
   ]);
 
   const productsToInsert = seedProductsRaw.map((p) => {
     const cat = categoryMap.get(p.categoryName) || agriCat;
-    const dlr = dealerMap.get(p.dealerCode) || dealerEntity;
+    const dlr = dealerMap.get(p.dealerCode) || dealerByCategoryMap.get(cat.name) || dealerEntity;
 
     return {
       name: p.name,

@@ -410,9 +410,41 @@ export class AnalyticsService {
       }));
 
     const deliveredCount = subOrders.filter((o) => o.orderStatus === 'Delivered').length;
-    const fulfillmentRate = totalOrders > 0 ? ((deliveredCount / totalOrders) * 100).toFixed(1) : '99.0';
+    const fulfillmentRate = totalOrders > 0 ? ((deliveredCount / totalOrders) * 100).toFixed(1) : '0';
+
+    const dispatchedOrders = subOrders.filter((o) => (o.dispatchedAt || o.shippedAt) && o.createdAt);
+    let avgDispatchHours = '—';
+    if (dispatchedOrders.length > 0) {
+      const totalHours = dispatchedOrders.reduce((sum, o) => {
+        const end = new Date(o.dispatchedAt || o.shippedAt).getTime();
+        const start = new Date(o.createdAt).getTime();
+        return sum + Math.max(0, (end - start) / (1000 * 60 * 60));
+      }, 0);
+      avgDispatchHours = `${(totalHours / dispatchedOrders.length).toFixed(1)} Hours`;
+    }
+
+    const buyerCounts = new Map();
+    for (const o of subOrders) {
+      const buyerKey = o.customer
+        ? String(o.customer)
+        : (o.customerSnapshot?.email || o.customerSnapshot?.phone || '');
+      if (buyerKey) {
+        buyerCounts.set(buyerKey, (buyerCounts.get(buyerKey) || 0) + 1);
+      }
+    }
+    const uniqueBuyers = buyerCounts.size;
+    const repeatBuyerCount = [...buyerCounts.values()].filter((c) => c > 1).length;
+    const repeatBuyers = uniqueBuyers > 0 ? `${Math.round((repeatBuyerCount / uniqueBuyers) * 100)}%` : '0%';
+
+    const inStockCount = products.filter((p) => Number(p.stock || 0) > 0).length;
+    const inventoryParity = products.length > 0
+      ? `${Math.round((inStockCount / products.length) * 100)}% In Stock`
+      : '0 Products';
+
+    const isVerified = dealer?.status === 'APPROVED' && dealer?.bankVerificationStatus === 'VERIFIED';
 
     return {
+      isVerified,
       kpis: {
         grossRevenue,
         netPayout,
@@ -424,10 +456,10 @@ export class AnalyticsService {
       categoryBreakdown,
       topProducts,
       slaHealth: {
-        compliance: `${dealer?.storeSettings?.fulfillmentSLA || fulfillmentRate}%`,
-        avgDispatchHours: `${dealer?.storeSettings?.avgDispatchHours || 4.2} Hours`,
-        repeatBuyers: `${totalOrders > 0 ? '42.8%' : '0%'}`,
-        inventoryParity: '100% Sync'
+        compliance: `${fulfillmentRate}%`,
+        avgDispatchHours,
+        repeatBuyers,
+        inventoryParity
       }
     };
   }

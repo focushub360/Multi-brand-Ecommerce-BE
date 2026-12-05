@@ -13,10 +13,37 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const SEED_PRODUCTS_FILE = path.resolve(__dirname, '../../../data/seed-products.json');
 
+const normalizeReturnPolicy = (rawPolicy) => {
+  const validTypes = ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'];
+  const rawList = Array.isArray(rawPolicy?.allowedReturnTypes)
+    ? rawPolicy.allowedReturnTypes.filter((t) => validTypes.includes(t))
+    : [];
+  const fallbackType = validTypes.includes(rawPolicy?.returnType)
+    ? rawPolicy.returnType
+    : 'RETURN_AND_REFUND';
+  const uniqueTypes = [...new Set(rawList.length > 0 ? rawList : [fallbackType])];
+
+  if (uniqueTypes.includes('NO_RETURN')) {
+    return { returnType: 'NO_RETURN', allowedReturnTypes: ['NO_RETURN'], allowedReturnReasons: [], returnWindowDays: 0 };
+  }
+
+  const returnType = validTypes.includes(rawPolicy?.returnType) && uniqueTypes.includes(rawPolicy.returnType)
+    ? rawPolicy.returnType
+    : uniqueTypes[0];
+  const rawReasons = Array.isArray(rawPolicy?.allowedReturnReasons)
+    ? [...new Set(rawPolicy.allowedReturnReasons.map((r) => String(r || '').trim()).filter(Boolean))]
+    : [];
+  const rawDays = Number(rawPolicy?.returnWindowDays);
+  const returnWindowDays = Number.isFinite(rawDays)
+    ? Math.min(90, Math.max(0, Math.round(rawDays)))
+    : 7;
+  return { returnType, allowedReturnTypes: uniqueTypes, allowedReturnReasons: rawReasons, returnWindowDays };
+};
+
 export class ProductService {
   static async getAdminProducts({ q = '', page = 1, limit = 50 } = {}) {
     page = Math.max(1, Number(page) || 1);
-    limit = Math.min(100, Math.max(1, Number(limit) || 50));
+    limit = Math.min(500, Math.max(1, Number(limit) || 50));
     const query = {};
     if (q.trim()) {
       const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -54,12 +81,13 @@ export class ProductService {
         mrp: p.mrp || p.price,
         discount: p.discount || 0,
         stock: p.stock,
-        rating: p.rating || 4.5,
-        reviewCount: p.reviewCount || 10,
+        rating: p.rating ?? 0,
+        reviewCount: p.reviewCount ?? 0,
         image: p.image || (p.images?.[0] || ''),
         images: p.images?.length ? p.images : (p.image ? [p.image] : []),
         specs: p.specs || {},
-        highlights: p.highlights || []
+        highlights: p.highlights || [],
+        returnPolicy: p.returnPolicy || null
       }));
 
       await fs.writeFile(SEED_PRODUCTS_FILE, JSON.stringify(serialized, null, 2), 'utf8');
@@ -139,7 +167,8 @@ export class ProductService {
       images: data.images?.length ? data.images : [data.image || '/images/card-agri-clean.png'],
       specs: data.specs || data.specifications || {},
       highlights: data.highlights || [],
-      warranty: data.warranty || 'Standard 1 Year Warranty'
+      warranty: data.warranty || 'Standard 1 Year Warranty',
+      returnPolicy: normalizeReturnPolicy(data.returnPolicy)
     });
 
     await product.save();
@@ -193,21 +222,40 @@ export class ProductService {
     }
 
     // Update safe fields
-    if (updateData.name) product.name = updateData.name.trim();
-    if (updateData.description) product.description = updateData.description.trim();
-    if (updateData.category) product.categoryName = updateData.category;
-    if (updateData.subcategory) product.subcategory = updateData.subcategory.trim();
+    if (updateData.name !== undefined) product.name = updateData.name.trim();
+    if (updateData.description !== undefined) product.description = updateData.description.trim();
+    if (updateData.sku !== undefined) {
+      const cleanSku = updateData.sku.toUpperCase().trim();
+      if (cleanSku && cleanSku !== product.sku) {
+        const duplicateSku = await Product.exists({ sku: cleanSku, _id: { $ne: product._id } });
+        if (duplicateSku) {
+          throw ApiError.conflict(`A product with SKU '${cleanSku}' already exists.`);
+        }
+        product.sku = cleanSku;
+      }
+    }
+    if (updateData.brand !== undefined) product.brand = updateData.brand.trim();
+    if (updateData.gstRate !== undefined) product.gstRate = Number(updateData.gstRate);
+    if (updateData.subcategory !== undefined) product.subcategory = updateData.subcategory.trim();
+    if (updateData.returnPolicy !== undefined) {
+      product.returnPolicy = normalizeReturnPolicy({
+        ...(product.returnPolicy?.toObject?.() || product.returnPolicy || {}),
+        ...updateData.returnPolicy
+      });
+    }
     if (updateData.price !== undefined) {
       product.price = Number(updateData.price);
-      if (product.mrp > product.price) {
-        product.discount = Math.round(((product.mrp - product.price) / product.mrp) * 100);
-      }
     }
     if (updateData.mrp !== undefined) {
       product.mrp = Number(updateData.mrp);
-      if (product.mrp > product.price) {
-        product.discount = Math.round(((product.mrp - product.price) / product.mrp) * 100);
+    }
+    if (updateData.price !== undefined || updateData.mrp !== undefined) {
+      if (product.mrp < product.price) {
+        product.mrp = product.price;
       }
+      product.discount = product.mrp > product.price
+        ? Math.round(((product.mrp - product.price) / product.mrp) * 100)
+        : 0;
     }
     if (updateData.stock !== undefined) {
       const oldStock = product.stock;
@@ -431,6 +479,11 @@ export class ProductService {
     const effectivePrice = updateData.price ?? before.price;
     const effectiveMrp = updateData.mrp ?? before.mrp;
     if (effectiveMrp < effectivePrice) throw ApiError.badRequest('MRP cannot be lower than the selling price.');
+    if (updateData.price !== undefined || updateData.mrp !== undefined) {
+      updateData.discount = effectiveMrp > effectivePrice
+        ? Math.round(((effectiveMrp - effectivePrice) / effectiveMrp) * 100)
+        : 0;
+    }
     if (updateData.category) {
       const categoryQuery = /^[0-9a-fA-F]{24}$/.test(updateData.category)
         ? { _id: updateData.category }
@@ -440,10 +493,17 @@ export class ProductService {
       updateData.category = category._id;
       updateData.categoryName = category.name;
     }
+    if (updateData.returnPolicy !== undefined) {
+      updateData.returnPolicy = normalizeReturnPolicy({
+        ...(before.returnPolicy || {}),
+        ...updateData.returnPolicy
+      });
+    }
     const product = await Product.findByIdAndUpdate(productId, updateData, { new: true, runValidators: true });
     if (!product) {
       throw ApiError.notFound('Product not found.');
     }
+    await ProductService.syncProductsJson();
     await AdminService.recordAuditLog({
       action: 'PRODUCT_UPDATED', actor: adminUser.id, actorRole: adminUser.role,
       targetEntity: 'Product', targetId: productId,

@@ -31,6 +31,17 @@ router.put(
 );
 
 /**
+ * Confirm Dealer Onboarding Details (Step 3)
+ * POST /api/v1/dealers/onboarding/confirm
+ */
+router.post(
+  '/onboarding/confirm',
+  authenticate,
+  authorize(ROLES.DEALER),
+  dealerController.confirmOnboarding
+);
+
+/**
  * Get Authenticated Dealer Profile
  * GET /api/v1/dealers/profile
  */
@@ -39,6 +50,17 @@ router.get(
   authenticate,
   authorize(ROLES.DEALER),
   dealerController.getProfile
+);
+
+/**
+ * Record Dealer Live Sync Timestamp (Orders / Analytics)
+ * POST /api/v1/dealers/sync
+ */
+router.post(
+  '/sync',
+  authenticate,
+  authorize(ROLES.DEALER),
+  dealerController.recordDealerSync
 );
 
 /**

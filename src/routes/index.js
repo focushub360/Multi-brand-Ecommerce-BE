@@ -18,6 +18,7 @@ import settlementRoutes from '../modules/settlements/settlement.routes.js';
 import complaintRoutes from '../modules/complaints/complaint.routes.js';
 import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import adminUserRoutes from '../modules/users/adminUser.routes.js';
+import reviewRoutes from '../modules/reviews/review.routes.js';
 
 
 const router = Router();
@@ -58,6 +59,7 @@ router.use('/payments', paymentRoutes);
 router.use('/settlements', settlementRoutes);
 router.use('/complaints', complaintRoutes);
 router.use('/analytics', analyticsRoutes);
+router.use('/reviews', reviewRoutes);
 
 
 

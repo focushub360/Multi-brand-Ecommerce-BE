@@ -30,6 +30,7 @@ router.get('/', (req, res, next) => {
  * In-App Notifications (MUST BE REGISTERED BEFORE /:ticketId)
  */
 router.get('/dealer/notifications', complaintController.getDealerNotifications);
+router.patch('/dealer/notifications/mark-all-read', complaintController.markAllDealerNotificationsRead);
 router.patch('/dealer/notifications/:id/read', complaintController.markDealerNotificationRead);
 
 router.get('/customer/notifications', complaintController.getCustomerNotifications);

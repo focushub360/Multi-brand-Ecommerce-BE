@@ -19,6 +19,10 @@ const subcategorySchema = new Schema(
       type: String,
       default: ''
     },
+    image: {
+      type: String,
+      default: ''
+    },
     status: {
       type: String,
       enum: ['Active', 'Inactive'],

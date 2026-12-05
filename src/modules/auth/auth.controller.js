@@ -69,7 +69,7 @@ export const register = asyncHandler(async (req, res) => {
 });
 
 export const refreshToken = asyncHandler(async (req, res) => {
-  const token = req.cookies?.refreshToken || req.body?.refreshToken;
+  const token = req.body?.refreshToken || req.cookies?.refreshToken;
   const ipAddress = req.ip || req.headers['x-forwarded-for'] || '';
   const userAgent = req.headers['user-agent'] || '';
 
@@ -93,7 +93,7 @@ export const refreshToken = asyncHandler(async (req, res) => {
 });
 
 export const logout = asyncHandler(async (req, res) => {
-  const token = req.cookies?.refreshToken || req.body?.refreshToken;
+  const token = req.body?.refreshToken || req.cookies?.refreshToken;
   await AuthService.logout({ refreshToken: token });
 
   res.clearCookie('refreshToken', cookieOptions);
@@ -153,7 +153,8 @@ export const initialSetupPassword = asyncHandler(async (req, res) => {
       {
         user: result.user,
         dealer: result.dealer,
-        accessToken: result.accessToken
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken
       },
       result.message
     )

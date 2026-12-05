@@ -24,17 +24,28 @@ describe('Phase 8 - Comprehensive Integration & E2E Route Tests', () => {
               _id: 'cat_1',
               name: 'Agriculture & Farming',
               slug: 'agriculture-farming',
-              commissionRate: 4.5
+              commissionRate: 4.5,
+              subcategories: [
+                { name: 'Hybrid Seeds', slug: 'hybrid-seeds' }
+              ]
             }
           ]
         })
       });
+      vi.spyOn(Product, 'aggregate').mockResolvedValue([
+        {
+          _id: { category: 'cat_1', subcategory: 'hybrid seeds' },
+          count: 3
+        }
+      ]);
 
       const res = await request(app).get('/api/v1/categories');
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data)).toBe(true);
       expect(res.body.data[0].name).toBe('Agriculture & Farming');
+      expect(res.body.data[0].productCount).toBe(3);
+      expect(res.body.data[0].subcategories[0].productCount).toBe(3);
     });
 
     it('GET /api/v1/products should support query filters and pagination', async () => {

@@ -7,6 +7,73 @@ const getEmailFrom = () => {
   return raw.replace(/^"(.*)"$/, '$1');
 };
 
+export const getClientBaseUrl = () => {
+  const raw = (env.CLIENT_URL || 'http://localhost:5174').split(',')[0].trim();
+  return (raw || 'http://localhost:5174').replace(/\/+$/, '');
+};
+
+const parseFromHeader = (rawFrom) => {
+  const match = rawFrom.match(/^(?:"?([^"<]*)"?\s*)?<([^>]+)>$/);
+  if (match) {
+    return {
+      name: (match[1] || 'GROVE Platform Support').trim(),
+      email: match[2].trim()
+    };
+  }
+  return { name: 'GROVE Platform Support', email: rawFrom.trim() };
+};
+
+const sendViaResend = async ({ from, to, subject, html, text }) => {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      from,
+      to: Array.isArray(to) ? to : [to],
+      subject,
+      html,
+      text
+    }),
+    signal: AbortSignal.timeout(env.EMAIL_TIMEOUT_MS || 10000)
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload?.message || payload?.error || `Resend HTTP ${response.status}`);
+  }
+  return payload?.id || 'resend-sent';
+};
+
+const sendViaBrevo = async ({ from, to, subject, html, text }) => {
+  const sender = parseFromHeader(from);
+  const recipients = (Array.isArray(to) ? to : [to]).map((email) => ({ email }));
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': env.BREVO_API_KEY,
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify({
+      sender,
+      to: recipients,
+      subject,
+      htmlContent: html,
+      textContent: text
+    }),
+    signal: AbortSignal.timeout(env.EMAIL_TIMEOUT_MS || 10000)
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload?.message || `Brevo HTTP ${response.status}`);
+  }
+  return payload?.messageId || 'brevo-sent';
+};
+
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
   '<': '&lt;',
@@ -22,6 +89,36 @@ export const sendEmail = async ({ to, subject, html, text }) => {
   console.log(`\n📨 [sendEmail] Attempting to send to: ${to}`);
   console.log(`   Subject: ${subject}`);
 
+  const from = getEmailFrom();
+  const plainText = text || html.replace(/<[^>]*>?/gm, '');
+
+  // Prefer HTTPS email providers in live/serverless environments (port 443 never blocked)
+  if (env.RESEND_API_KEY) {
+    try {
+      const messageId = await sendViaResend({ from, to, subject, html, text: plainText });
+      console.log(`✅ [sendEmail] Dispatched via Resend! Message ID: ${messageId}`);
+      return { success: true, messageId, provider: 'resend' };
+    } catch (resendErr) {
+      console.error(`❌ [sendEmail] Resend failed: ${resendErr.message}`);
+      if (!env.SMTP_USER || !env.SMTP_PASSWORD) {
+        return { success: false, error: resendErr.message };
+      }
+    }
+  }
+
+  if (env.BREVO_API_KEY) {
+    try {
+      const messageId = await sendViaBrevo({ from, to, subject, html, text: plainText });
+      console.log(`✅ [sendEmail] Dispatched via Brevo! Message ID: ${messageId}`);
+      return { success: true, messageId, provider: 'brevo' };
+    } catch (brevoErr) {
+      console.error(`❌ [sendEmail] Brevo failed: ${brevoErr.message}`);
+      if (!env.SMTP_USER || !env.SMTP_PASSWORD) {
+        return { success: false, error: brevoErr.message };
+      }
+    }
+  }
+
   let transporter;
   try {
     transporter = await getMailTransporter();
@@ -31,20 +128,20 @@ export const sendEmail = async ({ to, subject, html, text }) => {
   }
 
   try {
-    const mailOptions = {
-      from: getEmailFrom(),
+    const info = await transporter.sendMail({
+      from,
       to,
       subject,
       html,
-      text: text || html.replace(/<[^>]*>?/gm, '')
-    };
-
-    const info = await transporter.sendMail(mailOptions);
+      text: plainText
+    });
     console.log(`✅ [sendEmail] Email dispatched! Message ID: ${info.messageId}`);
-    return { success: true, messageId: info.messageId };
+    return { success: true, messageId: info.messageId, provider: 'smtp' };
   } catch (err) {
     console.error(`❌ [sendEmail] sendMail() failed: ${err.message}`);
     return { success: false, error: err.message };
+  } finally {
+    transporter.close?.();
   }
 };
 
@@ -59,7 +156,7 @@ export const sendDealerApprovalEmail = async ({
   expiryHours = 24
 }) => {
   const subject = `Welcome to GROVE – Dealership Approved for ${businessName}`;
-  const loginUrl = `${env.CLIENT_URL || 'http://localhost:5174'}/login`;
+  const loginUrl = `${getClientBaseUrl()}/login`;
 
   const html = `
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px; background-color: #ffffff;">
@@ -126,7 +223,7 @@ export const sendDealerApplicationNotification = async ({
   gstin
 }) => {
   const subject = '[GROVE] New dealer application received';
-  const actionUrl = `${(env.CLIENT_URL || 'http://localhost:5174').replace(/\/+$/, '')}/admin/dealers`;
+  const actionUrl = `${getClientBaseUrl()}/admin/dealers`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
       <h2>New Dealer Application</h2>
@@ -226,7 +323,7 @@ export const sendTicketCreatedNotification = async ({
 }) => {
   const adminEmail = to || env.ADMIN_EMAIL || 'admin@grove.com';
   const emailSubject = `[GROVE Support] New Support Ticket #${ticketId}: ${ticketSubject}`;
-  const actionUrl = `${env.CLIENT_URL || 'http://localhost:5174'}/admin/support`;
+  const actionUrl = `${getClientBaseUrl()}/admin/support`;
 
   const html = `
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px; background-color: #ffffff;">
@@ -283,8 +380,8 @@ export const sendTicketReplyNotification = async ({
 
   const emailSubject = `[GROVE Support] New Reply on #${ticketId}: ${ticketSubject}`;
   const actionUrl = isRecipientAdmin
-    ? `${env.CLIENT_URL || 'http://localhost:5174'}/admin/support`
-    : `${env.CLIENT_URL || 'http://localhost:5174'}/dealer/help-support`;
+    ? `${getClientBaseUrl()}/admin/support`
+    : `${getClientBaseUrl()}/dealer/help-support`;
 
   const html = `
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px; background-color: #ffffff;">
@@ -331,7 +428,7 @@ export const sendTicketStatusNotification = async ({
   note = ''
 }) => {
   const emailSubject = `[GROVE Support] Ticket #${ticketId} Status Updated to: ${newStatus}`;
-  const actionUrl = `${env.CLIENT_URL || 'http://localhost:5174'}/dealer/help-support`;
+  const actionUrl = `${getClientBaseUrl()}/dealer/help-support`;
 
   let badgeColor = '#2563EB';
   if (newStatus === 'Resolved') badgeColor = '#16A34A';

@@ -1,10 +1,30 @@
 import { User } from '../users/user.model.js';
+import { Dealer } from '../dealers/dealer.model.js';
 import { Category } from '../categories/category.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { env } from '../../config/env.js';
 
+const dropStaleLastLoginIndex = async (Model, label) => {
+  try {
+    const indexes = await Model.collection.indexes();
+    const stale = indexes.find((idx) => idx.key?.lastLogin !== undefined && idx.unique);
+    if (stale?.name) {
+      await Model.collection.dropIndex(stale.name);
+      console.log(`🧹 Dropped stale unique index '${stale.name}' on ${label}.`);
+    }
+  } catch (err) {
+    if (err.codeName !== 'NamespaceNotFound' && err.code !== 26) {
+      console.warn(`⚠️ Index check warning for ${label}: ${err.message}`);
+    }
+  }
+};
+
 export const bootstrapSuperAdminAndData = async () => {
   try {
+    await Promise.all([
+      dropStaleLastLoginIndex(Dealer, 'dealers'),
+      dropStaleLastLoginIndex(User, 'users')
+    ]);
     // 1. Check if Super Admin exists
     const existingSuperAdmin = await User.findOne({ role: ROLES.SUPER_ADMIN });
 

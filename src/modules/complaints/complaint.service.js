@@ -786,6 +786,17 @@ export class ComplaintService {
   }
 
   /**
+   * Mark All Dealer In-App Notifications as Read
+   */
+  static async markAllDealerNotificationsRead(dealerId) {
+    if (!dealerId) return { modifiedCount: 0 };
+    return await DealerNotification.updateMany(
+      { dealer: dealerId, isRead: false },
+      { isRead: true }
+    );
+  }
+
+  /**
    * Get In-App Notifications for Customer
    */
   static async getCustomerNotifications(userId) {

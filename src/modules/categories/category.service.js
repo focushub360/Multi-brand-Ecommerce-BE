@@ -22,9 +22,57 @@ export class CategoryService {
   static async getAllCategories(includeInactive = false) {
     const filter = includeInactive ? {} : { status: 'Active' };
 
-    return await Category.find(filter)
-      .sort({ name: 1 })
-      .lean();
+    const [categories, productCounts] = await Promise.all([
+      Category.find(filter).sort({ name: 1 }).lean(),
+      Product.aggregate([
+        {
+          $group: {
+            _id: {
+              category: '$category',
+              subcategory: { $toLower: { $trim: { input: { $ifNull: ['$subcategory', ''] } } } }
+            },
+            count: { $sum: 1 }
+          }
+        }
+      ])
+    ]);
+
+    const categoryTotals = new Map();
+    const subcategoryTotals = new Map();
+
+    for (const row of productCounts) {
+      const catId = row?._id?.category ? String(row._id.category) : '';
+      const subKey = row?._id?.subcategory || '';
+      const count = Number(row?.count || 0);
+      if (!catId) continue;
+
+      categoryTotals.set(catId, (categoryTotals.get(catId) || 0) + count);
+      if (subKey) {
+        subcategoryTotals.set(`${catId}::${subKey}`, count);
+      }
+    }
+
+    return categories.map((cat) => {
+      const catId = String(cat._id);
+      const subcategories = (cat.subcategories || []).map((sub) => {
+        const subNameKey = String(sub.name || '').trim().toLowerCase();
+        const subSlugKey = String(sub.slug || '').trim().toLowerCase();
+        const count =
+          subcategoryTotals.get(`${catId}::${subNameKey}`) ??
+          subcategoryTotals.get(`${catId}::${subSlugKey}`) ??
+          0;
+        return {
+          ...sub,
+          productCount: count
+        };
+      });
+
+      return {
+        ...cat,
+        productCount: categoryTotals.get(catId) || 0,
+        subcategories
+      };
+    });
   }
 
   static async getCategoryBySlug(slug) {
@@ -114,6 +162,8 @@ export class CategoryService {
       throw ApiError.notFound('Category not found.');
     }
 
+    const previousName = category.name;
+
     if (data.name && data.name.trim().toLowerCase() !== category.name.toLowerCase()) {
       const duplicate = await Category.findOne({
         name: data.name.trim(),
@@ -126,6 +176,8 @@ export class CategoryService {
         );
       }
 
+      category.name = data.name.trim();
+    } else if (data.name) {
       category.name = data.name.trim();
     }
 
@@ -146,6 +198,9 @@ export class CategoryService {
 
     if (data.image !== undefined) {
       category.image = data.image;
+      if (data.images === undefined) {
+        category.images = data.image ? [data.image] : [];
+      }
     }
 
     if (data.images !== undefined && Array.isArray(data.images)) {
@@ -181,6 +236,13 @@ export class CategoryService {
     }
 
     await category.save();
+
+    if (previousName !== category.name) {
+      await Promise.all([
+        Product.updateMany({ category: category._id }, { categoryName: category.name }),
+        Dealer.updateMany({ primaryCategory: category._id }, { primaryCategoryName: category.name })
+      ]);
+    }
 
     await auditCategoryAction(
       actor,
@@ -253,6 +315,7 @@ export class CategoryService {
       name: data.name.trim(),
       slug,
       description: data.description || '',
+      image: data.image || '',
       status: 'Active'
     });
 
@@ -263,6 +326,63 @@ export class CategoryService {
       'SUBCATEGORY_CREATED',
       category,
       `Added subcategory ${data.name} to ${category.name}.`
+    );
+
+    return category;
+  }
+
+  // UPDATE SUBCATEGORY
+  static async updateSubcategory(categoryId, subId, data, actor) {
+    const category = await Category.findById(categoryId);
+    if (!category) {
+      throw ApiError.notFound('Category not found.');
+    }
+
+    const sub =
+      category.subcategories.id(subId) ||
+      category.subcategories.find((s) => s.slug === subId);
+
+    if (!sub) {
+      throw ApiError.notFound('Subcategory not found.');
+    }
+
+    const previousSubName = sub.name;
+    const nextName = data.name ? data.name.trim() : sub.name;
+    const nextSlug = data.slug
+      ? data.slug.trim()
+      : data.name
+      ? nextName.toLowerCase().replace(/ & /g, '-').replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
+      : sub.slug;
+
+    const conflict = category.subcategories.some(
+      (s) =>
+        String(s._id || s.slug) !== String(sub._id || sub.slug) &&
+        (s.slug === nextSlug || s.name.toLowerCase() === nextName.toLowerCase())
+    );
+    if (conflict) {
+      throw ApiError.conflict(`Subcategory '${nextName}' already exists in ${category.name}.`);
+    }
+
+    sub.name = nextName;
+    sub.slug = nextSlug;
+    if (data.description !== undefined) sub.description = data.description;
+    if (data.image !== undefined) sub.image = data.image;
+    if (data.status !== undefined) sub.status = data.status;
+
+    await category.save();
+
+    if (previousSubName !== sub.name) {
+      await Product.updateMany(
+        { category: category._id, subcategory: previousSubName },
+        { subcategory: sub.name }
+      );
+    }
+
+    await auditCategoryAction(
+      actor,
+      'SUBCATEGORY_UPDATED',
+      category,
+      `Updated subcategory ${sub.name} in ${category.name}.`
     );
 
     return category;

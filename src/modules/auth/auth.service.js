@@ -113,6 +113,7 @@ export class AuthService {
           primaryCategoryName: dealer.primaryCategoryName,
           status: dealer.status,
           bankVerificationStatus: dealer.bankVerificationStatus,
+          onboardingConfirmed: Boolean(dealer.onboardingConfirmed),
           tier: dealer.tier,
           payoutHold: dealer.payoutHold,
           rejectionReason: dealer.rejectionReason || ''
@@ -354,6 +355,7 @@ export class AuthService {
           dealerCode: dealer.dealerCode,
           businessName: dealer.businessName,
           status: dealer.status,
+          onboardingConfirmed: Boolean(dealer.onboardingConfirmed),
           mustChangePassword: false
         }
       };

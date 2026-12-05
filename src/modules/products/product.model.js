@@ -115,6 +115,28 @@ const productSchema = new Schema(
       type: String,
       default: '1 Year Manufacturer Warranty'
     },
+    returnPolicy: {
+      returnType: {
+        type: String,
+        enum: ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'],
+        default: 'RETURN_AND_REFUND'
+      },
+      allowedReturnTypes: {
+        type: [String],
+        enum: ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'],
+        default: ['RETURN_AND_REFUND']
+      },
+      allowedReturnReasons: {
+        type: [String],
+        default: []
+      },
+      returnWindowDays: {
+        type: Number,
+        default: 7,
+        min: 0,
+        max: 90
+      }
+    },
     rating: {
       type: Number,
       default: 4.5,

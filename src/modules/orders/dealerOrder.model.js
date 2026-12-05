@@ -54,7 +54,33 @@ const dealerOrderSchema = new Schema(
         category: { type: String, default: '' },
         subcategory: { type: String, default: '' },
         image: { type: String },
-        grade: { type: String, default: 'Commercial Grade' }
+        grade: { type: String, default: 'Commercial Grade' },
+        returnPolicy: {
+          returnType: {
+            type: String,
+            enum: ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'],
+            default: 'RETURN_AND_REFUND'
+          },
+          allowedReturnTypes: {
+            type: [String],
+            enum: ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'],
+            default: ['RETURN_AND_REFUND']
+          },
+          allowedReturnReasons: {
+            type: [String],
+            default: []
+          },
+          returnWindowDays: { type: Number, default: 7, min: 0, max: 90 }
+        },
+        returnStatus: {
+          type: String,
+          enum: ['None', 'Requested', 'Approved', 'Rejected', 'Completed'],
+          default: 'None'
+        },
+        returnRequestedAction: { type: String, default: '' },
+        returnReason: { type: String, default: '' },
+        returnComments: { type: String, default: '' },
+        returnRequestedAt: { type: Date, default: null }
       }
     ],
     subtotal: { type: Number, required: true },

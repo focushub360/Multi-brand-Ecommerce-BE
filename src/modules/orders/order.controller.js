@@ -32,6 +32,11 @@ export const cancelMyOrder = asyncHandler(async (req, res) => {
   return res.status(200).json(ApiResponse.success(order, 'Order cancelled successfully'));
 });
 
+export const requestMyOrderReturn = asyncHandler(async (req, res) => {
+  const order = await OrderService.requestItemReturn(req.user.id, req.params.orderId, req.body);
+  return res.status(200).json(ApiResponse.success(order, 'Return request submitted successfully'));
+});
+
 export const getDealerOrders = asyncHandler(async (req, res) => {
   const result = await OrderService.getDealerSubOrders(
     { dealerId: req.dealer.id, dealerCode: req.dealer.dealerCode },

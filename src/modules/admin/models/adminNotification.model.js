@@ -25,7 +25,8 @@ const adminNotificationSchema = new Schema(
         'INVENTORY_ALERT',
         'CUSTOMER_DISPUTE',
         'ORDER_ANOMALY',
-        'PAYMENT_SETTLEMENT'
+        'PAYMENT_SETTLEMENT',
+        'REVIEW_MODERATION'
       ],
       required: true,
       index: true

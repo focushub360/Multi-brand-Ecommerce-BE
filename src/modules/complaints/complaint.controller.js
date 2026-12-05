@@ -81,6 +81,12 @@ export const markDealerNotificationRead = asyncHandler(async (req, res) => {
   return res.status(200).json(ApiResponse.success(notification, 'Dealer notification marked as read'));
 });
 
+export const markAllDealerNotificationsRead = asyncHandler(async (req, res) => {
+  const dealerId = req.dealer?.id || req.user.id;
+  const result = await ComplaintService.markAllDealerNotificationsRead(dealerId);
+  return res.status(200).json(ApiResponse.success(result, 'All dealer notifications marked as read'));
+});
+
 export const getCustomerNotifications = asyncHandler(async (req, res) => {
   const userId = req.user.id;
   const notifications = await ComplaintService.getCustomerNotifications(userId);

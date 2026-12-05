@@ -76,9 +76,22 @@ export const submitOnboardingBankDetails = asyncHandler(async (req, res) => {
   return res.status(200).json(ApiResponse.success(result, result.message));
 });
 
+export const confirmOnboarding = asyncHandler(async (req, res) => {
+  const dealerId = req.user?.id || req.dealer?.id;
+  const result = await DealerService.confirmOnboarding(dealerId);
+  return res.status(200).json(ApiResponse.success(result, result.message));
+});
+
 export const verifyDealerKyc = asyncHandler(async (req, res) => {
   const actor = { ...req.user, ipAddress: req.ip, userAgent: req.get('user-agent') };
   const result = await DealerService.verifyKyc(req.params.id, actor, req.body || {});
   return res.status(200).json(ApiResponse.success(result.dealer, result.message));
+});
+
+export const recordDealerSync = asyncHandler(async (req, res) => {
+  const dealerId = req.user?.id || req.dealer?.id;
+  const target = req.body?.target || 'all';
+  const result = await DealerService.recordSync(dealerId, target);
+  return res.status(200).json(ApiResponse.success(result, 'Dealer sync timestamp updated.'));
 });
 

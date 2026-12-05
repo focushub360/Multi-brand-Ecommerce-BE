@@ -11,8 +11,8 @@ const envPath = path.resolve(__dirname, '../../.env');
 
 const result = dotenv.config({ path: envPath });
 
-if (result.error) {
-  console.error('Failed to load backend .env:', result.error.message);
+if (result.error && (!process.env.NODE_ENV || process.env.NODE_ENV === 'development')) {
+  console.warn('No local .env file loaded (using process environment variables):', result.error.message);
 }
 
 const envSchema = z.object({
@@ -56,7 +56,10 @@ MONGODB_URI: z.string()
   SMTP_SECURE: z.string().default('false').transform((val) => val === 'true'),
   SMTP_USER: z.string().default(''),
   SMTP_PASSWORD: z.string().default(''),
-  EMAIL_FROM: z.string().default('GROVE Platform Support <support@grove.com>')
+  EMAIL_FROM: z.string().default('GROVE Platform Support <support@grove.com>'),
+  RESEND_API_KEY: z.string().default(''),
+  BREVO_API_KEY: z.string().default(''),
+  EMAIL_TIMEOUT_MS: z.string().default('10000').transform((val) => parseInt(val, 10))
 });
 
 const parseEnv = () => {

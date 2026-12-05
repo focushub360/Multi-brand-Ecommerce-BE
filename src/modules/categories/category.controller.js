@@ -37,3 +37,9 @@ export const addSubcategory = asyncHandler(async (req, res) => {
   return res.status(201).json(ApiResponse.created(category, 'Subcategory added successfully'));
 });
 
+export const updateSubcategory = asyncHandler(async (req, res) => {
+  const actor = { ...req.user, ipAddress: req.ip, userAgent: req.get('user-agent') };
+  const category = await CategoryService.updateSubcategory(req.params.id, req.params.subId, req.body, actor);
+  return res.status(200).json(ApiResponse.success(category, 'Subcategory updated successfully'));
+});
+

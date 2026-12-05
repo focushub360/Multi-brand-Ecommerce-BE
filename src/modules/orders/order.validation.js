@@ -40,12 +40,25 @@ export const updateFulfillmentStatusSchema = z.object({
       'In Transit',
       'Out for Delivery',
       'Delivered',
-      'Cancelled'
+      'Cancelled',
+      'Return Requested',
+      'Return Approved',
+      'Return Rejected',
+      'Return Completed'
     ]),
     trackingNumber: z.string().optional(),
     fulfillmentPartner: z.string().optional(),
     estimatedDelivery: z.string().optional(),
     note: z.string().optional()
+  })
+});
+
+export const requestReturnSchema = z.object({
+  body: z.object({
+    productId: z.string().min(1, 'Product ID is required'),
+    requestedAction: z.enum(['RETURN_AND_REFUND', 'REPLACEMENT_ONLY', 'DAMAGED_ONLY']).optional(),
+    reason: z.string().trim().min(3, 'Return reason is required').max(300),
+    comments: z.string().trim().max(1000).optional()
   })
 });
 

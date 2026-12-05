@@ -172,6 +172,22 @@ const dealerSchema = new Schema(
       type: Date,
       default: null
     },
+    onboardingConfirmed: {
+      type: Boolean,
+      default: false
+    },
+    onboardingConfirmedAt: {
+      type: Date,
+      default: null
+    },
+    lastOrdersSyncedAt: {
+      type: Date,
+      default: null
+    },
+    lastAnalyticsSyncedAt: {
+      type: Date,
+      default: null
+    },
     kycDocuments: [kycDocumentSchema],
     storeSettings: {
       tagline: { type: String, default: '' },

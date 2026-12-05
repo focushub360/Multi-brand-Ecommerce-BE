@@ -22,7 +22,38 @@ const orderItemSchema = new Schema(
     dealerCode: { type: String, required: true },
     dealerName: { type: String, required: true },
     image: { type: String, required: true },
-    subtotal: { type: Number, required: true }
+    subtotal: { type: Number, required: true },
+    returnPolicy: {
+      returnType: {
+        type: String,
+        enum: ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'],
+        default: 'RETURN_AND_REFUND'
+      },
+      allowedReturnTypes: {
+        type: [String],
+        enum: ['NO_RETURN', 'DAMAGED_ONLY', 'REPLACEMENT_ONLY', 'RETURN_AND_REFUND'],
+        default: ['RETURN_AND_REFUND']
+      },
+      allowedReturnReasons: {
+        type: [String],
+        default: []
+      },
+      returnWindowDays: {
+        type: Number,
+        default: 7,
+        min: 0,
+        max: 90
+      }
+    },
+    returnStatus: {
+      type: String,
+      enum: ['None', 'Requested', 'Approved', 'Rejected', 'Completed'],
+      default: 'None'
+    },
+    returnRequestedAction: { type: String, default: '' },
+    returnReason: { type: String, default: '' },
+    returnComments: { type: String, default: '' },
+    returnRequestedAt: { type: Date, default: null }
   },
   { _id: true }
 );

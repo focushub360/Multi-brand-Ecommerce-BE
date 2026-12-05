@@ -4,7 +4,7 @@ import { authenticate } from '../../middlewares/auth.middleware.js';
 import { authorize, requireApprovedDealer } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import { ROLES } from '../../constants/roles.js';
-import { checkoutSchema, updateFulfillmentStatusSchema } from './order.validation.js';
+import { checkoutSchema, updateFulfillmentStatusSchema, requestReturnSchema } from './order.validation.js';
 
 const router = Router();
 
@@ -30,6 +30,7 @@ router.post('/checkout', authorize(ROLES.USER), validate(checkoutSchema), orderC
 router.get('/my-orders', orderController.getMyOrders);
 router.get('/my-orders/:orderId', orderController.getMyOrderById);
 router.post('/my-orders/:orderId/cancel', orderController.cancelMyOrder);
+router.post('/my-orders/:orderId/return', validate(requestReturnSchema), orderController.requestMyOrderReturn);
 
 /**
  * Dealer Fulfillment Suborder Endpoints
