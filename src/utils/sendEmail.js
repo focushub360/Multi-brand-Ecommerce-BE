@@ -1,77 +1,67 @@
-import { getMailTransporter } from '../config/mail.js';
 import { env } from '../config/env.js';
 
 // Strip surrounding quotes from EMAIL_FROM if present (e.g. "GROVE Support <x@y.com>")
 const getEmailFrom = () => {
-  const raw = env.EMAIL_FROM || 'GROVE Platform Support <support@grove.com>';
+  const raw = env.EMAIL_FROM || 'GROVE Platform Support <onboarding@resend.dev>';
   return raw.replace(/^"(.*)"$/, '$1');
 };
 
 export const getClientBaseUrl = () => {
-  const raw = (env.CLIENT_URL || 'http://localhost:5174').split(',')[0].trim();
-  return (raw || 'http://localhost:5174').replace(/\/+$/, '');
-};
-
-const parseFromHeader = (rawFrom) => {
-  const match = rawFrom.match(/^(?:"?([^"<]*)"?\s*)?<([^>]+)>$/);
-  if (match) {
-    return {
-      name: (match[1] || 'GROVE Platform Support').trim(),
-      email: match[2].trim()
-    };
+  const explicit = (env.FRONTEND_URL || env.PUBLIC_URL || '').trim();
+  if (explicit) {
+    return explicit.replace(/\/+$/, '');
   }
-  return { name: 'GROVE Platform Support', email: rawFrom.trim() };
+
+  const vercelUrl = (env.VERCEL_URL || '').trim();
+  if (vercelUrl) {
+    const withProto = /^https?:\/\//i.test(vercelUrl) ? vercelUrl : `https://${vercelUrl}`;
+    return withProto.replace(/\/+$/, '');
+  }
+
+  const origins = String(env.CLIENT_URL || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  const isLocal = (u) => /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(u);
+  const httpsNonLocal = origins.find((u) => /^https:\/\//i.test(u) && !isLocal(u));
+  if (httpsNonLocal) return httpsNonLocal;
+
+  const nonLocal = origins.find((u) => !isLocal(u));
+  if (nonLocal) return nonLocal;
+
+  return origins[0] || 'http://localhost:5174';
 };
 
-const sendViaResend = async ({ from, to, subject, html, text }) => {
-  const response = await fetch('https://api.resend.com/emails', {
+const sendViaEmailJs = async ({ to, subject, html, text }) => {
+  const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      from,
-      to: Array.isArray(to) ? to : [to],
-      subject,
-      html,
-      text
+      service_id: env.EMAILJS_SERVICE_ID,
+      template_id: env.EMAILJS_TEMPLATE_ID,
+      user_id: env.EMAILJS_PUBLIC_KEY,
+      ...(env.EMAILJS_PRIVATE_KEY ? { accessToken: env.EMAILJS_PRIVATE_KEY } : {}),
+      template_params: {
+        to_email: Array.isArray(to) ? to.join(', ') : String(to || '').trim(),
+        from_name: getEmailFrom(),
+        reply_to: env.ADMIN_EMAIL || 'admin@grove.com',
+        subject,
+        message_html: html,
+        message_text: text,
+        message: text
+      }
     }),
     signal: AbortSignal.timeout(env.EMAIL_TIMEOUT_MS || 10000)
   });
 
-  const payload = await response.json().catch(() => ({}));
+  const responseText = await response.text().catch(() => '');
   if (!response.ok) {
-    throw new Error(payload?.message || payload?.error || `Resend HTTP ${response.status}`);
+    throw new Error(responseText || `EmailJS HTTP ${response.status}`);
   }
-  return payload?.id || 'resend-sent';
-};
-
-const sendViaBrevo = async ({ from, to, subject, html, text }) => {
-  const sender = parseFromHeader(from);
-  const recipients = (Array.isArray(to) ? to : [to]).map((email) => ({ email }));
-  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: {
-      'api-key': env.BREVO_API_KEY,
-      'Content-Type': 'application/json',
-      Accept: 'application/json'
-    },
-    body: JSON.stringify({
-      sender,
-      to: recipients,
-      subject,
-      htmlContent: html,
-      textContent: text
-    }),
-    signal: AbortSignal.timeout(env.EMAIL_TIMEOUT_MS || 10000)
-  });
-
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload?.message || `Brevo HTTP ${response.status}`);
-  }
-  return payload?.messageId || 'brevo-sent';
+  return responseText || 'emailjs-sent';
 };
 
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (character) => ({
@@ -83,65 +73,31 @@ const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (character
 }[character]));
 
 /**
- * Core Email Dispatcher
+ * Core Email Dispatcher (EmailJS)
  */
 export const sendEmail = async ({ to, subject, html, text }) => {
   console.log(`\n📨 [sendEmail] Attempting to send to: ${to}`);
   console.log(`   Subject: ${subject}`);
 
-  const from = getEmailFrom();
+  if (!env.EMAILJS_SERVICE_ID || !env.EMAILJS_TEMPLATE_ID || !env.EMAILJS_PUBLIC_KEY) {
+    const missing = [
+      !env.EMAILJS_SERVICE_ID && 'EMAILJS_SERVICE_ID',
+      !env.EMAILJS_TEMPLATE_ID && 'EMAILJS_TEMPLATE_ID',
+      !env.EMAILJS_PUBLIC_KEY && 'EMAILJS_PUBLIC_KEY'
+    ].filter(Boolean).join(', ');
+    console.error(`❌ [sendEmail] EmailJS is not configured (missing: ${missing}).`);
+    return { success: false, error: `EmailJS is not configured (missing: ${missing}).` };
+  }
+
   const plainText = text || html.replace(/<[^>]*>?/gm, '');
 
-  // Prefer HTTPS email providers in live/serverless environments (port 443 never blocked)
-  if (env.RESEND_API_KEY) {
-    try {
-      const messageId = await sendViaResend({ from, to, subject, html, text: plainText });
-      console.log(`✅ [sendEmail] Dispatched via Resend! Message ID: ${messageId}`);
-      return { success: true, messageId, provider: 'resend' };
-    } catch (resendErr) {
-      console.error(`❌ [sendEmail] Resend failed: ${resendErr.message}`);
-      if (!env.SMTP_USER || !env.SMTP_PASSWORD) {
-        return { success: false, error: resendErr.message };
-      }
-    }
-  }
-
-  if (env.BREVO_API_KEY) {
-    try {
-      const messageId = await sendViaBrevo({ from, to, subject, html, text: plainText });
-      console.log(`✅ [sendEmail] Dispatched via Brevo! Message ID: ${messageId}`);
-      return { success: true, messageId, provider: 'brevo' };
-    } catch (brevoErr) {
-      console.error(`❌ [sendEmail] Brevo failed: ${brevoErr.message}`);
-      if (!env.SMTP_USER || !env.SMTP_PASSWORD) {
-        return { success: false, error: brevoErr.message };
-      }
-    }
-  }
-
-  let transporter;
   try {
-    transporter = await getMailTransporter();
-  } catch (smtpErr) {
-    console.error(`❌ [sendEmail] SMTP setup failed: ${smtpErr.message}`);
-    return { success: false, error: smtpErr.message };
-  }
-
-  try {
-    const info = await transporter.sendMail({
-      from,
-      to,
-      subject,
-      html,
-      text: plainText
-    });
-    console.log(`✅ [sendEmail] Email dispatched! Message ID: ${info.messageId}`);
-    return { success: true, messageId: info.messageId, provider: 'smtp' };
-  } catch (err) {
-    console.error(`❌ [sendEmail] sendMail() failed: ${err.message}`);
-    return { success: false, error: err.message };
-  } finally {
-    transporter.close?.();
+    const messageId = await sendViaEmailJs({ to, subject, html, text: plainText });
+    console.log(`✅ [sendEmail] Dispatched via EmailJS! Response: ${messageId}`);
+    return { success: true, messageId, provider: 'emailjs' };
+  } catch (emailJsErr) {
+    console.error(`❌ [sendEmail] EmailJS failed: ${emailJsErr.message}`);
+    return { success: false, error: emailJsErr.message };
   }
 };
 
@@ -487,6 +443,43 @@ export const sendTicketStatusNotification = async ({
   `;
 
   const text = `Ticket #${ticketId} status updated to: ${newStatus}\nSubject: ${ticketSubject}\n${reason || note ? `Note: ${reason || note}\n` : ''}View ticket: ${actionUrl}`;
+
+  return await sendEmail({ to, subject: emailSubject, html, text });
+};
+
+/**
+ * 7. Forgot Password 6-Digit Verification Code Email (Resend)
+ */
+export const sendPasswordResetOtpEmail = async ({ to, name = 'GROVE User', code, expiresMinutes = 10 }) => {
+  const safeName = escapeHtml(name);
+  const safeCode = escapeHtml(code);
+  const emailSubject = `[GROVE] Your Password Reset Verification Code: ${code}`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #1f2937; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
+      <div style="text-align: center; padding-bottom: 16px; border-bottom: 2px solid #012D1D;">
+        <h1 style="color: #012D1D; margin: 0; font-size: 22px; letter-spacing: 0.5px;">GROVE MARKETPLACE</h1>
+        <p style="color: #4b5563; font-size: 13px; margin: 4px 0 0 0;">Password Recovery Verification</p>
+      </div>
+
+      <div style="padding: 20px 0;">
+        <p style="font-size: 14px; margin: 0 0 12px 0;">Hello <strong>${safeName}</strong>,</p>
+        <p style="font-size: 14px; line-height: 1.5; margin: 0 0 16px 0;">
+          Use the 6-digit verification code below to reset your GROVE account password. This code expires in <strong>${expiresMinutes} minutes</strong>.
+        </p>
+
+        <div style="background-color: #F0FDF4; border: 1px dashed #1B4332; border-radius: 10px; padding: 16px; text-align: center; margin: 18px 0;">
+          <span style="font-family: monospace; font-size: 30px; font-weight: bold; letter-spacing: 8px; color: #012D1D;">${safeCode}</span>
+        </div>
+
+        <p style="font-size: 12px; color: #6b7280; margin: 16px 0 0 0;">
+          If you did not request a password reset, you can safely ignore this email.
+        </p>
+      </div>
+    </div>
+  `;
+
+  const text = `Hello ${name},\n\nYour GROVE password reset verification code is: ${code}\nThis code expires in ${expiresMinutes} minutes.\n\nIf you did not request this, please ignore this email.`;
 
   return await sendEmail({ to, subject: emailSubject, html, text });
 };

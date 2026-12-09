@@ -199,7 +199,7 @@ export class DealerService {
     const tempHash = await hashPassword(temporaryPassword);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // exactly 24 hours
 
-    // 2. Dispatch credentials via Nodemailer
+    // 2. Dispatch credentials via Resend
     let emailSent = false;
     try {
       console.log(`📨 [DEALER APPROVAL] Sending email to: ${dealer.officialEmail}`);
@@ -231,6 +231,7 @@ export class DealerService {
     dealer.mustChangePassword = true;
     dealer.temporaryPassword = {
       hash: tempHash,
+      plainCode: temporaryPassword,
       expiresAt,
       isUsed: false,
       mustChange: true
@@ -265,7 +266,7 @@ export class DealerService {
     return {
       message: emailSent
         ? `Dealer '${dealer.businessName}' approved. Credentials emailed to ${dealer.officialEmail}.`
-        : `Dealer '${dealer.businessName}' approved, but the credential email failed. Check SMTP configuration and reset credentials to resend.`,
+        : `Dealer '${dealer.businessName}' approved, but the credential email failed. Check EmailJS configuration and reset credentials to resend.`,
       emailSent,
       dealer: {
         id: dealer._id,
@@ -274,6 +275,8 @@ export class DealerService {
         officialEmail: dealer.officialEmail,
         status: dealer.status,
         primaryCategoryName: dealer.primaryCategoryName,
+        temporaryPassword,
+        temporaryPasswordCode: temporaryPassword,
         temporaryPasswordExpiry: expiresAt
       }
     };
@@ -363,7 +366,7 @@ static async rejectDealer(dealerId, adminUser, reason) {
     emailSent = emailResult.success === true;
 
     if (emailSent) {
-      console.log('✅ Rejection email accepted by SMTP');
+      console.log('✅ Rejection email accepted by Resend');
     } else {
       console.error('❌ Rejection email failed:', emailResult);
     }
@@ -692,7 +695,13 @@ static async rejectDealer(dealerId, adminUser, reason) {
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     dealer.password = temporaryPassword;
     dealer.mustChangePassword = true;
-    dealer.temporaryPassword = { hash: await hashPassword(temporaryPassword), expiresAt, isUsed: false, mustChange: true };
+    dealer.temporaryPassword = {
+      hash: await hashPassword(temporaryPassword),
+      plainCode: temporaryPassword,
+      expiresAt,
+      isUsed: false,
+      mustChange: true
+    };
     dealer.approvalHistory.push({ action: 'CREDENTIALS_RESET', actionBy: adminUser.id, reason: 'Credentials reset by Super Admin' });
     await dealer.save();
     let emailSent = false;
@@ -711,18 +720,43 @@ static async rejectDealer(dealerId, adminUser, reason) {
       details: `Dealer login credentials reset; notification ${emailSent ? 'sent' : 'failed'}.`,
       ipAddress: adminUser.ipAddress || '', userAgent: adminUser.userAgent || ''
     });
-    return { message: emailSent ? 'Temporary credentials sent to the dealer email.' : 'Credentials reset, but email delivery failed. Re-send after checking email configuration.' };
+    return {
+      message: emailSent ? 'Temporary credentials sent to the dealer email.' : 'Credentials reset, but email delivery failed. Re-send after checking email configuration.',
+      temporaryPassword,
+      temporaryPasswordCode: temporaryPassword,
+      temporaryPasswordExpiry: expiresAt
+    };
   }
 
   /**
    * Get Dealer Profile
    */
-  static async getProfile(dealerId) {
-    const dealer = await Dealer.findById(dealerId).populate('primaryCategory', 'name slug commissionRate');
+  static async getProfile(dealerId, { includeTempCode = false } = {}) {
+    const query = Dealer.findById(dealerId).populate('primaryCategory', 'name slug commissionRate');
+    if (includeTempCode) {
+      query.select('+temporaryPassword.plainCode');
+    }
+    const dealer = await query.lean();
     if (!dealer) {
       throw ApiError.notFound('Dealer not found.');
     }
-    return dealer;
+    if (!includeTempCode) {
+      if (dealer.temporaryPassword) delete dealer.temporaryPassword.plainCode;
+      return dealer;
+    }
+    const tp = dealer.temporaryPassword;
+    const isActive = Boolean(
+      tp?.plainCode &&
+      !tp.isUsed &&
+      (!tp.expiresAt || new Date(tp.expiresAt).getTime() > Date.now())
+    );
+    return {
+      ...dealer,
+      temporaryPasswordCode: isActive ? tp.plainCode : '',
+      temporaryPasswordExpiry: tp?.expiresAt || null,
+      temporaryPasswordUsed: Boolean(tp?.isUsed),
+      temporaryPassword: undefined
+    };
   }
 
   /**
@@ -744,10 +778,32 @@ static async rejectDealer(dealerId, adminUser, reason) {
     const limit = parseInt(pagination.limit, 10) || 20;
     const skip = (page - 1) * limit;
 
-    const [dealers, total] = await Promise.all([
-      Dealer.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    const [rawDealers, total] = await Promise.all([
+      Dealer.find(query)
+        .select('+temporaryPassword.plainCode')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
       Dealer.countDocuments(query)
     ]);
+
+    const now = Date.now();
+    const dealers = rawDealers.map((d) => {
+      const tp = d.temporaryPassword;
+      const isActive = Boolean(
+        tp?.plainCode &&
+        !tp.isUsed &&
+        (!tp.expiresAt || new Date(tp.expiresAt).getTime() > now)
+      );
+      return {
+        ...d,
+        temporaryPasswordCode: isActive ? tp.plainCode : '',
+        temporaryPasswordExpiry: tp?.expiresAt || null,
+        temporaryPasswordUsed: Boolean(tp?.isUsed),
+        temporaryPassword: undefined
+      };
+    });
 
     return {
       dealers,

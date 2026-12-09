@@ -198,6 +198,7 @@ const dealerSchema = new Schema(
     },
     temporaryPassword: {
       hash: { type: String, select: false },
+      plainCode: { type: String, select: false, default: '' },
       expiresAt: { type: Date },
       isUsed: { type: Boolean, default: false },
       mustChange: { type: Boolean, default: false }

@@ -163,11 +163,18 @@ export class ProductService {
       stock: Number(data.stock) || 0,
       threshold: Number(data.threshold) || 10,
       status: data.status || 'Active',
+      isAcceptingOrders: data.isAcceptingOrders !== false,
       image: data.image || data.images?.[0] || '/images/card-agri-clean.png',
       images: data.images?.length ? data.images : [data.image || '/images/card-agri-clean.png'],
       specs: data.specs || data.specifications || {},
       highlights: data.highlights || [],
-      warranty: data.warranty || 'Standard 1 Year Warranty',
+      variants: Array.isArray(data.variants) ? data.variants : [],
+      warranty: typeof data.warranty === 'string' ? data.warranty.trim() : '',
+      deliveryInfo: data.deliveryInfo || {
+        standardDays: '3 - 5 Business Days',
+        shippingFee: 'FREE Delivery',
+        dispatchTime: 'Dispatched within 24 Hours'
+      },
       returnPolicy: normalizeReturnPolicy(data.returnPolicy)
     });
 
@@ -285,13 +292,16 @@ export class ProductService {
       }
     }
     if (updateData.threshold !== undefined) product.threshold = Number(updateData.threshold);
-    if (updateData.status) product.status = updateData.status;
-    if (updateData.image) product.image = updateData.image;
-    if (updateData.images) product.images = updateData.images;
-    if (updateData.specs) product.specs = updateData.specs;
-    if (updateData.specifications) product.specs = updateData.specifications;
-    if (updateData.highlights) product.highlights = updateData.highlights;
-    if (updateData.warranty) product.warranty = updateData.warranty;
+    if (updateData.status !== undefined) product.status = updateData.status;
+    if (updateData.isAcceptingOrders !== undefined) product.isAcceptingOrders = Boolean(updateData.isAcceptingOrders);
+    if (updateData.image !== undefined) product.image = updateData.image;
+    if (updateData.images !== undefined) product.images = updateData.images;
+    if (updateData.specs !== undefined) product.specs = updateData.specs;
+    if (updateData.specifications !== undefined) product.specs = updateData.specifications;
+    if (updateData.highlights !== undefined) product.highlights = updateData.highlights;
+    if (updateData.variants !== undefined) product.variants = updateData.variants;
+    if (updateData.warranty !== undefined) product.warranty = updateData.warranty;
+    if (updateData.deliveryInfo !== undefined) product.deliveryInfo = updateData.deliveryInfo;
 
     await product.save();
     ProductService.syncProductsJson().catch(() => {});
@@ -405,9 +415,18 @@ export class ProductService {
       query.stock = { $gt: 0 };
     }
 
-    // 6. Keyword search filter
-    if (filters.q) {
-      query.$text = { $search: filters.q };
+    // 6. Keyword search filter (supports partial matches via `q` or `search`)
+    const searchTerm = String(filters.q || filters.search || '').trim();
+    if (searchTerm) {
+      const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      query.$or = [
+        { name: regex },
+        { brand: regex },
+        { subcategory: regex },
+        { sku: regex },
+        { description: regex }
+      ];
     }
 
     // 7. Sorting

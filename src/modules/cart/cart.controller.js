@@ -8,19 +8,20 @@ export const getCart = asyncHandler(async (req, res) => {
 });
 
 export const addToCart = asyncHandler(async (req, res) => {
-  const { productId, quantity } = req.body;
-  const cart = await CartService.addItem(req.user.id, { productId, quantity });
+  const { productId, quantity, variantLabel = '' } = req.body;
+  const cart = await CartService.addItem(req.user.id, { productId, quantity, variantLabel });
   return res.status(200).json(ApiResponse.success(cart, 'Item added to cart successfully'));
 });
 
 export const updateQuantity = asyncHandler(async (req, res) => {
-  const { quantity } = req.body;
-  const cart = await CartService.updateQuantity(req.user.id, req.params.productId, quantity);
+  const { quantity, variantLabel = '' } = req.body;
+  const cart = await CartService.updateQuantity(req.user.id, req.params.productId, quantity, variantLabel);
   return res.status(200).json(ApiResponse.success(cart, 'Cart quantity updated successfully'));
 });
 
 export const removeItem = asyncHandler(async (req, res) => {
-  const cart = await CartService.removeItem(req.user.id, req.params.productId);
+  const variantLabel = typeof req.query.variantLabel === 'string' ? req.query.variantLabel : '';
+  const cart = await CartService.removeItem(req.user.id, req.params.productId, variantLabel);
   return res.status(200).json(ApiResponse.success(cart, 'Item removed from cart'));
 });
 

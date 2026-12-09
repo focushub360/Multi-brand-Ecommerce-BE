@@ -56,16 +56,32 @@ export class OrderService {
       if (!product || product.status !== 'Active') {
         throw ApiError.badRequest(`Product '${product?.name || raw.productId}' is no longer available.`);
       }
+      if (product.isAcceptingOrders === false) {
+        throw ApiError.badRequest(`Orders are currently paused for '${product.name}' by the seller.`);
+      }
 
       const qty = Math.max(1, parseInt(raw.quantity, 10));
-      if (product.stock < qty) {
+      const variants = Array.isArray(product.variants) ? product.variants : [];
+      const reqVariant = String(raw.variantLabel || '').trim();
+      const matchedVariant = variants.length > 0
+        ? ((reqVariant && variants.find((v) => v.label.toLowerCase() === reqVariant.toLowerCase())) ||
+           variants.find((v) => v.isDefault) ||
+           variants[0])
+        : null;
+
+      const effectiveStock = matchedVariant ? Number(matchedVariant.stock ?? product.stock) : Number(product.stock);
+      const effectivePrice = matchedVariant ? Number(matchedVariant.price ?? product.price) : Number(product.price);
+      const effectiveMrp = matchedVariant ? Number(matchedVariant.mrp ?? product.mrp ?? effectivePrice) : Number(product.mrp || product.price);
+      const resolvedVariantLabel = matchedVariant ? matchedVariant.label : reqVariant;
+
+      if (effectiveStock < qty) {
         throw ApiError.badRequest(
-          `Insufficient stock for '${product.name}'. Requested: ${qty}, Available: ${product.stock}.`
+          `Insufficient stock for '${product.name}${resolvedVariantLabel ? ` (${resolvedVariantLabel})` : ''}'. Requested: ${qty}, Available: ${effectiveStock}.`
         );
       }
 
-      const lineSubtotal = product.price * qty;
-      const lineMrp = (product.mrp || product.price) * qty;
+      const lineSubtotal = effectivePrice * qty;
+      const lineMrp = effectiveMrp * qty;
 
       itemsTotal += lineSubtotal;
       mrpTotal += lineMrp;
@@ -73,9 +89,10 @@ export class OrderService {
       const itemSnapshot = {
         product: product._id,
         name: product.name,
-        sku: product.sku,
-        price: product.price,
-        mrp: product.mrp || product.price,
+        sku: (matchedVariant?.sku && matchedVariant.sku.trim()) || product.sku,
+        variantLabel: resolvedVariantLabel,
+        price: effectivePrice,
+        mrp: effectiveMrp,
         quantity: qty,
         category: product.categoryName || 'General',
         subcategory: product.subcategory || '',
@@ -199,7 +216,7 @@ export class OrderService {
         orderStatus: 'Placed',
         paymentStatus: masterOrder.payment.status === 'Completed' ? 'Paid' : 'Pending',
         fulfillmentPartner: 'Delhivery Express Cargo',
-        estimatedDelivery: '3 - 5 Business Days',
+        estimatedDelivery: (await Product.findById(dealerItems[0]?.product).select('deliveryInfo').lean())?.deliveryInfo?.standardDays || '3 - 5 Business Days',
         payoutStatus: 'Escrow Held',
         timeline: [
           {
@@ -224,6 +241,13 @@ export class OrderService {
       await Product.findByIdAndUpdate(item.product, {
         $inc: { stock: -item.quantity, totalSales: item.quantity }
       });
+
+      if (item.variantLabel) {
+        await Product.updateOne(
+          { _id: item.product, 'variants.label': item.variantLabel },
+          { $inc: { 'variants.$.stock': -item.quantity } }
+        );
+      }
 
       const inv = await Inventory.findOneAndUpdate(
         { product: item.product },

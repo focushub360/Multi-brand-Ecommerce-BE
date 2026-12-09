@@ -8,7 +8,10 @@ import {
   registerSchema,
   changePasswordSchema,
   firstTimePasswordSchema,
-  initialSetupPasswordSchema
+  initialSetupPasswordSchema,
+  forgotPasswordRequestSchema,
+  forgotPasswordVerifyCodeSchema,
+  forgotPasswordResetSchema
 } from './auth.validation.js';
 
 const router = Router();
@@ -93,6 +96,39 @@ router.post(
   authenticate,
   validate(changePasswordSchema),
   authController.changePassword
+);
+
+/**
+ * Forgot Password Step 1: Check registered email & send 6-digit OTP via Resend
+ * POST /api/v1/auth/forgot-password/send-code
+ */
+router.post(
+  '/forgot-password/send-code',
+  authLimiter,
+  validate(forgotPasswordRequestSchema),
+  authController.forgotPasswordSendCode
+);
+
+/**
+ * Forgot Password Step 2: Verify 6-digit OTP code
+ * POST /api/v1/auth/forgot-password/verify-code
+ */
+router.post(
+  '/forgot-password/verify-code',
+  authLimiter,
+  validate(forgotPasswordVerifyCodeSchema),
+  authController.forgotPasswordVerifyCode
+);
+
+/**
+ * Forgot Password Step 3: Reset password after OTP verification
+ * POST /api/v1/auth/forgot-password/reset
+ */
+router.post(
+  '/forgot-password/reset',
+  authLimiter,
+  validate(forgotPasswordResetSchema),
+  authController.forgotPasswordReset
 );
 
 export default router;

@@ -127,7 +127,7 @@ Refresh tokens are automatically managed via HTTP-only, secure, SameSite cookies
 ## 12. Super Admin Governance
 - `GET /api/v1/admin/dealers` – List dealer applications with status filters.
 - `GET /api/v1/admin/dealers/:id` – Full dealer profile with KYC documents.
-- `POST /api/v1/admin/dealers/:id/approve` – Approve dealer, issue 12-char temp password via Nodemailer.
+- `POST /api/v1/admin/dealers/:id/approve` – Approve dealer, issue 12-char temp password via Resend.
 - `POST /api/v1/admin/dealers/:id/reject` – Reject dealer with recorded reason and notification.
 - `PATCH /api/v1/admin/dealers/:id/status` – Suspend or reactivate dealer.
 - `GET /api/v1/admin/audit-logs` – Immutable administrative action audit trail.

@@ -50,3 +50,46 @@ refreshTokenSchema.virtual('isActive').get(function () {
 
 export const RefreshToken = mongoose.model('RefreshToken', refreshTokenSchema);
 
+const passwordResetOtpSchema = new Schema(
+  {
+    email: {
+      type: String,
+      required: true,
+      lowercase: true,
+      trim: true,
+      index: true
+    },
+    accountType: {
+      type: String,
+      enum: ['USER', 'DEALER'],
+      required: true
+    },
+    accountId: {
+      type: Schema.Types.ObjectId,
+      required: true
+    },
+    codeHash: {
+      type: String,
+      required: true
+    },
+    attempts: {
+      type: Number,
+      default: 0
+    },
+    usedAt: {
+      type: Date,
+      default: null
+    },
+    expiresAt: {
+      type: Date,
+      required: true,
+      expires: 0
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+export const PasswordResetOtp = mongoose.model('PasswordResetOtp', passwordResetOtpSchema);
+

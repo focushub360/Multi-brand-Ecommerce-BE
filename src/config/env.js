@@ -19,6 +19,9 @@ const envSchema = z.object({
   PORT: z.string().default('5000').transform((val) => parseInt(val, 10)),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  FRONTEND_URL: z.string().default(''),
+  PUBLIC_URL: z.string().default(''),
+  VERCEL_URL: z.string().default(''),
 
   
 MONGODB_URI: z.string()
@@ -51,14 +54,11 @@ MONGODB_URI: z.string()
   ADMIN_EMAIL: z.string().email('ADMIN_EMAIL must be a valid email address').default('admin@grove.com'),
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD must be at least 8 characters').default('Admin@123'),
 
-  SMTP_HOST: z.string().default('smtp.ethereal.email'),
-  SMTP_PORT: z.string().default('587').transform((val) => parseInt(val, 10)),
-  SMTP_SECURE: z.string().default('false').transform((val) => val === 'true'),
-  SMTP_USER: z.string().default(''),
-  SMTP_PASSWORD: z.string().default(''),
-  EMAIL_FROM: z.string().default('GROVE Platform Support <support@grove.com>'),
-  RESEND_API_KEY: z.string().default(''),
-  BREVO_API_KEY: z.string().default(''),
+  EMAIL_FROM: z.string().default('GROVE Platform Support <noreply@grove.com>'),
+  EMAILJS_SERVICE_ID: z.string().default(''),
+  EMAILJS_TEMPLATE_ID: z.string().default(''),
+  EMAILJS_PUBLIC_KEY: z.string().default(''),
+  EMAILJS_PRIVATE_KEY: z.string().default(''),
   EMAIL_TIMEOUT_MS: z.string().default('10000').transform((val) => parseInt(val, 10))
 });
 

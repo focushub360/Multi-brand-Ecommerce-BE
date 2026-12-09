@@ -84,3 +84,43 @@ export const initialSetupPasswordSchema = z.object({
   })
 });
 
+export const forgotPasswordRequestSchema = z.object({
+  body: z.object({
+    email: z
+      .string({ required_error: 'Email address is required' })
+      .trim()
+      .email('Please enter a valid email address')
+  })
+});
+
+export const forgotPasswordVerifyCodeSchema = z.object({
+  body: z.object({
+    email: z
+      .string({ required_error: 'Email address is required' })
+      .trim()
+      .email('Please enter a valid email address'),
+    code: z
+      .string({ required_error: 'Verification code is required' })
+      .trim()
+      .regex(/^\d{6}$/, 'Verification code must be 6 digits')
+  })
+});
+
+export const forgotPasswordResetSchema = z.object({
+  body: z.object({
+    email: z
+      .string({ required_error: 'Email address is required' })
+      .trim()
+      .email('Please enter a valid email address'),
+    code: z
+      .string({ required_error: 'Verification code is required' })
+      .trim()
+      .regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+    newPassword: passwordRule,
+    confirmPassword: z.string({ required_error: 'Please confirm your new password' })
+  }).refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'New password and confirm password must match',
+    path: ['confirmPassword']
+  })
+});
+

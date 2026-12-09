@@ -102,5 +102,75 @@ export class AddressService {
 
     return address;
   }
+
+  /**
+   * Reverse Geocode GPS Coordinates to Structured Address Details
+   */
+  static async reverseGeocode(rawLat, rawLng) {
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      throw ApiError.badRequest('Valid latitude and longitude coordinates are required.');
+    }
+
+    const fallback = {
+      lat,
+      lng,
+      house: '',
+      street: '',
+      landmark: '',
+      city: '',
+      state: '',
+      pincode: '',
+      label: `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+    };
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&addressdetails=1`;
+      const response = await fetch(url, {
+        headers: {
+          'Accept-Language': 'en',
+          'User-Agent': 'GroveMarketplace/1.0'
+        },
+        signal: AbortSignal.timeout(6000)
+      });
+
+      if (!response.ok) {
+        return fallback;
+      }
+
+      const data = await response.json();
+      const addr = data?.address || {};
+
+      const houseParts = [addr.house_number, addr.building, addr.amenity, addr.shop, addr.office, addr.residential].filter(Boolean);
+      const streetParts = [addr.road, addr.neighbourhood, addr.suburb, addr.quarter, addr.village].filter(Boolean);
+      const city = addr.city || addr.town || addr.municipality || addr.state_district || addr.county || addr.village || '';
+      const state = addr.state || '';
+      const rawPin = String(addr.postcode || '').replace(/\D/g, '');
+      const pincode = rawPin.length >= 6 ? rawPin.slice(0, 6) : '';
+      const landmark = addr.suburb || addr.neighbourhood || addr.quarter || '';
+
+      if (houseParts.length === 0 && data.name && data.name !== city && !streetParts.includes(data.name)) {
+        houseParts.push(data.name);
+      }
+
+      const labelParts = [addr.suburb || addr.neighbourhood || streetParts[0], city, state].filter(Boolean);
+
+      return {
+        lat,
+        lng,
+        house: houseParts.join(', '),
+        street: [...new Set(streetParts)].join(', '),
+        landmark,
+        city,
+        state,
+        pincode,
+        label: labelParts.length > 0 ? labelParts.join(', ') : (data.display_name || fallback.label)
+      };
+    } catch {
+      return fallback;
+    }
+  }
 }
 

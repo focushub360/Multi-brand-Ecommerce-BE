@@ -100,6 +100,11 @@ const productSchema = new Schema(
       default: 'Active',
       index: true
     },
+    isAcceptingOrders: {
+      type: Boolean,
+      default: true,
+      index: true
+    },
     image: {
       type: String,
       required: [true, 'Primary product image is required']
@@ -111,9 +116,23 @@ const productSchema = new Schema(
       default: {}
     },
     highlights: [{ type: String }],
+    variants: [
+      {
+        label: { type: String, required: true, trim: true },
+        color: { type: String, trim: true, default: '' },
+        colorHex: { type: String, trim: true, default: '' },
+        size: { type: String, trim: true, default: '' },
+        sku: { type: String, trim: true, uppercase: true, default: '' },
+        price: { type: Number, required: true, min: 0 },
+        mrp: { type: Number, min: 0 },
+        stock: { type: Number, default: 0, min: 0 },
+        isDefault: { type: Boolean, default: false }
+      }
+    ],
     warranty: {
       type: String,
-      default: '1 Year Manufacturer Warranty'
+      default: '',
+      trim: true
     },
     returnPolicy: {
       returnType: {

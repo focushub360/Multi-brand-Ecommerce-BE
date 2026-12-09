@@ -1,71 +1,51 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createTransport, mailEnv } = vi.hoisted(() => ({
-  createTransport: vi.fn(),
+const { mailEnv } = vi.hoisted(() => ({
   mailEnv: {
     NODE_ENV: 'test',
     CLIENT_URL: 'https://grove.example.com/, https://preview.example.com',
+    FRONTEND_URL: '',
+    PUBLIC_URL: '',
+    VERCEL_URL: '',
+    ADMIN_EMAIL: 'admin@grove.com',
     EMAIL_FROM: '"GROVE Support <support@grove.com>"',
     EMAIL_TIMEOUT_MS: 5000,
-    RESEND_API_KEY: '',
-    BREVO_API_KEY: '',
-    SMTP_USER: 'smtp-user',
-    SMTP_PASSWORD: 'smtp-password',
-    SMTP_HOST: 'smtp.gmail.com',
-    SMTP_PORT: 587,
-    SMTP_SECURE: true
+    EMAILJS_SERVICE_ID: '',
+    EMAILJS_TEMPLATE_ID: '',
+    EMAILJS_PUBLIC_KEY: '',
+    EMAILJS_PRIVATE_KEY: ''
   }
 }));
 
-vi.mock('nodemailer', () => ({ default: { createTransport } }));
 vi.mock('../src/config/env.js', () => ({ env: mailEnv }));
 
-import { getMailTransporter } from '../src/config/mail.js';
 import { getClientBaseUrl, sendEmail } from '../src/utils/sendEmail.js';
 
-describe('SMTP transport configuration', () => {
+describe('EmailJS mail configuration', () => {
   beforeEach(() => {
-    createTransport.mockReset();
-    mailEnv.SMTP_PORT = 587;
-    mailEnv.SMTP_SECURE = true;
-    mailEnv.RESEND_API_KEY = '';
-    mailEnv.BREVO_API_KEY = '';
-    createTransport.mockReturnValue({
-      verify: vi.fn().mockResolvedValue(undefined),
-      sendMail: vi.fn().mockResolvedValue({ messageId: 'smtp-1' }),
-      close: vi.fn()
-    });
+    mailEnv.EMAILJS_SERVICE_ID = '';
+    mailEnv.EMAILJS_TEMPLATE_ID = '';
+    mailEnv.EMAILJS_PUBLIC_KEY = '';
+    mailEnv.EMAILJS_PRIVATE_KEY = '';
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    { port: 587, configuredSecure: true, expectedSecure: false },
-    { port: 465, configuredSecure: false, expectedSecure: true }
-  ])('uses the correct TLS mode for SMTP port $port without calling verify()', async ({ port, configuredSecure, expectedSecure }) => {
-    mailEnv.SMTP_PORT = port;
-    mailEnv.SMTP_SECURE = configuredSecure;
-
-    const transporter = await getMailTransporter();
-
-    expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({
-      port,
-      secure: expectedSecure
-    }));
-    expect(transporter.verify).not.toHaveBeenCalled();
-  });
-
   it('normalizes CLIENT_URL from comma-separated origins and trailing slashes', () => {
     expect(getClientBaseUrl()).toBe('https://grove.example.com');
   });
 
-  it('dispatches via Resend HTTPS API when RESEND_API_KEY is configured', async () => {
-    mailEnv.RESEND_API_KEY = 're_test_key';
+  it('dispatches via EmailJS REST API when EmailJS env vars are configured', async () => {
+    mailEnv.EMAILJS_SERVICE_ID = 'service_test';
+    mailEnv.EMAILJS_TEMPLATE_ID = 'template_test';
+    mailEnv.EMAILJS_PUBLIC_KEY = 'pub_test_key';
+    mailEnv.EMAILJS_PRIVATE_KEY = 'priv_test_key';
+
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ id: 'resend-msg-1' })
+      text: async () => 'OK'
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -75,11 +55,57 @@ describe('SMTP transport configuration', () => {
       html: '<p>Hello</p>'
     });
 
-    expect(res).toEqual({ success: true, messageId: 'resend-msg-1', provider: 'resend' });
+    expect(res).toEqual({ success: true, messageId: 'OK', provider: 'emailjs' });
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.resend.com/emails',
-      expect.objectContaining({ method: 'POST' })
+      'https://api.emailjs.com/api/v1.0/email/send',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'Content-Type': 'application/json'
+        })
+      })
     );
-    expect(createTransport).not.toHaveBeenCalled();
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.service_id).toBe('service_test');
+    expect(body.template_id).toBe('template_test');
+    expect(body.user_id).toBe('pub_test_key');
+    expect(body.accessToken).toBe('priv_test_key');
+    expect(body.template_params.to_email).toBe('dealer@example.com');
+    expect(body.template_params.subject).toBe('Test');
+    expect(body.template_params.message_html).toBe('<p>Hello</p>');
+  });
+
+  it('returns an error when EmailJS config is missing', async () => {
+    const res = await sendEmail({
+      to: 'dealer@example.com',
+      subject: 'Test',
+      html: '<p>Hello</p>'
+    });
+
+    expect(res).toEqual({
+      success: false,
+      error: 'EmailJS is not configured (missing: EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY).'
+    });
+  });
+
+  it('returns an error when EmailJS API responds with an HTTP error', async () => {
+    mailEnv.EMAILJS_SERVICE_ID = 'service_test';
+    mailEnv.EMAILJS_TEMPLATE_ID = 'template_test';
+    mailEnv.EMAILJS_PUBLIC_KEY = 'pub_test_key';
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      text: async () => 'Invalid service_id'
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendEmail({
+      to: 'dealer@example.com',
+      subject: 'Test',
+      html: '<p>Hello</p>'
+    });
+
+    expect(res).toEqual({ success: false, error: 'Invalid service_id' });
   });
 });

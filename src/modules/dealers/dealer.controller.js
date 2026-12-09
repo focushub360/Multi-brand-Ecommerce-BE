@@ -38,7 +38,7 @@ export const getPublicDealers = asyncHandler(async (req, res) => {
 });
 
 export const getDealerById = asyncHandler(async (req, res) => {
-  const dealer = await DealerService.getProfile(req.params.id);
+  const dealer = await DealerService.getProfile(req.params.id, { includeTempCode: true });
   return res.status(200).json(ApiResponse.success(dealer, 'Dealer details retrieved successfully'));
 });
 

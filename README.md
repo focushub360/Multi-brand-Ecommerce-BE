@@ -23,7 +23,7 @@ Production-ready, modular, and secure backend for the GROVE Multi-Brand Marketpl
 - **Database:** MongoDB Atlas / Local MongoDB with Mongoose 8.9+
 - **Authentication:** JWT (Access Tokens + Refresh Token Rotation with SHA-256 Hashes)
 - **Password Security:** bcrypt (12 salt rounds)
-- **Email Service:** Nodemailer
+- **Email Service:** Resend API
 - **Request Validation:** Zod
 - **API Documentation:** Swagger / OpenAPI 3.0
 - **Testing:** Vitest & Supertest
@@ -86,15 +86,11 @@ JWT_ACCESS_SECRET=your_jwt_access_secret_key_minimum_32_characters_long
 JWT_REFRESH_SECRET=your_jwt_refresh_secret_key_minimum_32_characters_long
 ADMIN_EMAIL=admin@grove.com
 ADMIN_PASSWORD=Admin@123
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=your-smtp-username
-SMTP_PASSWORD=your-smtp-password
-EMAIL_FROM="GROVE Support <support@example.com>"
+RESEND_API_KEY=re_your_resend_api_key
+EMAIL_FROM="GROVE Support <onboarding@resend.dev>"
 ```
 
-Configure valid SMTP credentials to send dealer application and account emails. If the SMTP server rejects authentication, check the SMTP username/password (some providers require an app password) and the host/port settings in the backend logs.
+Configure a valid `RESEND_API_KEY` (and verified `EMAIL_FROM` sender) to send dealer application and account emails via Resend.
 
 ### 3. Start Development Server
 ```bash

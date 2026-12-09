@@ -1,6 +1,8 @@
+import crypto from 'crypto';
 import { User } from '../users/user.model.js';
 import { Dealer } from '../dealers/dealer.model.js';
-import { RefreshToken } from './auth.model.js';
+import { RefreshToken, PasswordResetOtp } from './auth.model.js';
+import { sendPasswordResetOtpEmail } from '../../utils/sendEmail.js';
 import { ROLES } from '../../constants/roles.js';
 import { DEALER_STATUS } from '../../constants/dealerStatus.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -338,6 +340,7 @@ export class AuthService {
         dealer.temporaryPassword.isUsed = true;
         dealer.temporaryPassword.mustChange = false;
         dealer.temporaryPassword.hash = null;
+        dealer.temporaryPassword.plainCode = '';
       }
       await dealer.save();
 
@@ -421,6 +424,7 @@ export class AuthService {
     dealer.temporaryPassword.isUsed = true;
     dealer.temporaryPassword.mustChange = false;
     dealer.temporaryPassword.hash = null;
+    dealer.temporaryPassword.plainCode = '';
     await dealer.save();
 
     // Generate normal tokens
@@ -500,6 +504,129 @@ export class AuthService {
     await RefreshToken.updateMany({ user: user._id }, { revokedAt: new Date() });
 
     return { message: 'Password changed successfully. Please log in with your new credentials.' };
+  }
+
+  /**
+   * Forgot Password Step 1: Check registered account in DB & send 6-digit OTP via Resend
+   */
+  static async sendForgotPasswordCode(email) {
+    const cleanEmail = String(email || '').toLowerCase().trim();
+
+    let accountType = null;
+    let account = await User.findOne({ email: cleanEmail });
+    let displayName = account?.name || '';
+
+    if (account) {
+      accountType = 'USER';
+    } else {
+      account = await Dealer.findOne({ officialEmail: cleanEmail });
+      if (account) {
+        accountType = 'DEALER';
+        displayName = account.ownerName || account.businessName || 'Dealer';
+      }
+    }
+
+    if (!account) {
+      throw ApiError.notFound('Invalid mail — no account found. Try signing up.');
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    await PasswordResetOtp.deleteMany({ email: cleanEmail, usedAt: null });
+
+    const otpRecord = await PasswordResetOtp.create({
+      email: cleanEmail,
+      accountType,
+      accountId: account._id,
+      codeHash: hashToken(code),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000)
+    });
+
+    const mailRes = await sendPasswordResetOtpEmail({
+      to: cleanEmail,
+      name: displayName || 'GROVE User',
+      code,
+      expiresMinutes: 10
+    });
+
+    if (!mailRes?.success) {
+      await PasswordResetOtp.deleteOne({ _id: otpRecord._id }).catch(() => {});
+      throw ApiError.internal(mailRes?.error || 'Failed to send verification code email.');
+    }
+
+    return {
+      message: `A 6-digit verification code has been sent to ${cleanEmail}.`
+    };
+  }
+
+  /**
+   * Internal helper to validate a 6-digit password reset OTP
+   */
+  static async _validatePasswordResetOtp(email, code) {
+    const cleanEmail = String(email || '').toLowerCase().trim();
+    const cleanCode = String(code || '').trim();
+
+    const record = await PasswordResetOtp.findOne({
+      email: cleanEmail,
+      usedAt: null
+    }).sort({ createdAt: -1 });
+
+    if (!record) {
+      throw ApiError.badRequest('No active verification code found. Please request a new code.');
+    }
+    if (new Date() > record.expiresAt) {
+      throw ApiError.badRequest('Verification code has expired. Please request a new code.');
+    }
+    if (record.attempts >= 5) {
+      throw ApiError.tooManyRequests('Too many incorrect attempts. Please request a new verification code.');
+    }
+    if (hashToken(cleanCode) !== record.codeHash) {
+      record.attempts += 1;
+      await record.save();
+      throw ApiError.badRequest('Invalid verification code. Please check and try again.');
+    }
+
+    return record;
+  }
+
+  /**
+   * Forgot Password Step 2: Verify 6-digit OTP code
+   */
+  static async verifyForgotPasswordCode({ email, code }) {
+    await AuthService._validatePasswordResetOtp(email, code);
+    return { verified: true, message: 'Verification code confirmed. You can now set your new password.' };
+  }
+
+  /**
+   * Forgot Password Step 3: Reset password after OTP verification
+   */
+  static async resetForgotPassword({ email, code, newPassword }) {
+    const record = await AuthService._validatePasswordResetOtp(email, code);
+
+    if (record.accountType === 'DEALER') {
+      const dealer = await Dealer.findById(record.accountId).select('+password');
+      if (!dealer) throw ApiError.notFound('Dealer account not found.');
+      dealer.password = newPassword;
+      dealer.mustChangePassword = false;
+      if (dealer.temporaryPassword) {
+        dealer.temporaryPassword.isUsed = true;
+        dealer.temporaryPassword.mustChange = false;
+        dealer.temporaryPassword.plainCode = '';
+      }
+      await dealer.save();
+      await RefreshToken.updateMany({ user: dealer._id }, { revokedAt: new Date() });
+    } else {
+      const user = await User.findById(record.accountId).select('+password');
+      if (!user) throw ApiError.notFound('User account not found.');
+      user.password = newPassword;
+      user.mustChangePassword = false;
+      await user.save();
+      await RefreshToken.updateMany({ user: user._id }, { revokedAt: new Date() });
+    }
+
+    record.usedAt = new Date();
+    await record.save();
+
+    return { message: 'Password reset successfully. You can now sign in with your new password.' };
   }
 }
 

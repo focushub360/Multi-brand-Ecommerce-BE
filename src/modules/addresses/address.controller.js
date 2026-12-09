@@ -27,3 +27,8 @@ export const setDefaultAddress = asyncHandler(async (req, res) => {
   return res.status(200).json(ApiResponse.success(address, 'Default address updated successfully'));
 });
 
+export const reverseGeocode = asyncHandler(async (req, res) => {
+  const result = await AddressService.reverseGeocode(req.query.lat, req.query.lng);
+  return res.status(200).json(ApiResponse.success(result, 'Location resolved successfully'));
+});
+

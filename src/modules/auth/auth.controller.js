@@ -174,3 +174,18 @@ export const changePassword = asyncHandler(async (req, res) => {
   return res.status(200).json(ApiResponse.success(null, result.message));
 });
 
+export const forgotPasswordSendCode = asyncHandler(async (req, res) => {
+  const result = await AuthService.sendForgotPasswordCode(req.body.email);
+  return res.status(200).json(ApiResponse.success(null, result.message));
+});
+
+export const forgotPasswordVerifyCode = asyncHandler(async (req, res) => {
+  const result = await AuthService.verifyForgotPasswordCode(req.body);
+  return res.status(200).json(ApiResponse.success({ verified: result.verified }, result.message));
+});
+
+export const forgotPasswordReset = asyncHandler(async (req, res) => {
+  const result = await AuthService.resetForgotPassword(req.body);
+  return res.status(200).json(ApiResponse.success(null, result.message));
+});
+

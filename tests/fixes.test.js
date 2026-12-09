@@ -37,7 +37,7 @@ describe('Backend fixes verification', () => {
   });
 
   describe('DealerService.submitApplication non-blocking notifications', () => {
-    it('resolves immediately without waiting for slow SMTP delivery', async () => {
+    it('resolves immediately without waiting for slow email delivery', async () => {
       vi.spyOn(Dealer, 'findOne').mockReturnValue({ lean: async () => null });
       vi.spyOn(User, 'findOne').mockReturnValue({ lean: async () => null });
       vi.spyOn(Category, 'findOne').mockReturnValue({
@@ -50,7 +50,7 @@ describe('Backend fixes verification', () => {
       vi.spyOn(Dealer, 'exists').mockResolvedValue(null);
       vi.spyOn(Dealer.prototype, 'save').mockResolvedValue(undefined);
 
-      // Never-resolving email promise to prove submitApplication does not await SMTP
+      // Never-resolving email promise to prove submitApplication does not await email dispatch
       mockNotificationCreate.mockResolvedValue({});
       mockSendDealerAppEmail.mockImplementation(() => new Promise(() => {}));
 

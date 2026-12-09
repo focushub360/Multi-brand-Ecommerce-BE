@@ -6,6 +6,9 @@ import { addressSchema } from './address.validation.js';
 
 const router = Router();
 
+// Public reverse-geocode helper for first-visit location sharing & address autofill
+router.get('/reverse-geocode', addressController.reverseGeocode);
+
 // All customer address routes require authentication
 router.use(authenticate);
 

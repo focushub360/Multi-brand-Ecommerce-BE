@@ -21,7 +21,8 @@ export const checkoutSchema = z.object({
       .array(
         z.object({
           productId: z.string(),
-          quantity: z.number().min(1)
+          quantity: z.number().min(1),
+          variantLabel: z.string().trim().max(80).optional()
         })
       )
       .optional()

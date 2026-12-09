@@ -10,6 +10,7 @@ const orderItemSchema = new Schema(
     },
     name: { type: String, required: true },
     sku: { type: String, required: true },
+    variantLabel: { type: String, trim: true, default: '' },
     price: { type: Number, required: true },
     mrp: { type: Number, required: true },
     quantity: { type: Number, required: true, min: 1 },

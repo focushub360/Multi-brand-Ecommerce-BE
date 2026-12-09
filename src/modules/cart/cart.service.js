@@ -3,6 +3,34 @@ import { Product } from '../products/product.model.js';
 import { ApiError } from '../../utils/ApiError.js';
 
 export class CartService {
+  static resolveVariantInfo(prod, variantLabel = '') {
+    const variants = Array.isArray(prod?.variants) ? prod.variants : [];
+    const targetLabel = String(variantLabel || '').trim();
+    if (variants.length > 0) {
+      const matched =
+        (targetLabel && variants.find((v) => v.label.toLowerCase() === targetLabel.toLowerCase())) ||
+        variants.find((v) => v.isDefault) ||
+        variants[0];
+      const price = Number(matched.price ?? prod.price);
+      const mrp = Number(matched.mrp ?? prod.mrp ?? price);
+      const stock = Number(matched.stock ?? prod.stock ?? 0);
+      return {
+        variantLabel: matched.label,
+        price,
+        mrp,
+        discount: mrp > price ? Math.round(((mrp - price) / mrp) * 100) : (prod.discount || 0),
+        stock
+      };
+    }
+    return {
+      variantLabel: targetLabel,
+      price: Number(prod.price),
+      mrp: Number(prod.mrp || prod.price),
+      discount: prod.discount || 0,
+      stock: Number(prod.stock || 0)
+    };
+  }
+
   /**
    * Get or initialize customer cart with real-time database price recalculation
    */
@@ -37,9 +65,10 @@ export class CartService {
       const prod = item.product;
       // Filter out deleted or archived products automatically
       if (prod && prod.status === 'Active') {
-        const itemQty = Math.min(item.quantity, Math.max(1, prod.stock)); // Clamp to available stock
-        const lineTotal = prod.price * itemQty;
-        const lineMrp = (prod.mrp || prod.price) * itemQty;
+        const variantInfo = this.resolveVariantInfo(prod, item.variantLabel);
+        const itemQty = Math.min(item.quantity, Math.max(1, variantInfo.stock)); // Clamp to available stock
+        const lineTotal = variantInfo.price * itemQty;
+        const lineMrp = variantInfo.mrp * itemQty;
 
         itemsTotal += lineTotal;
         mrpTotal += lineMrp;
@@ -49,16 +78,17 @@ export class CartService {
           productId: prod._id,
           name: prod.name,
           sku: prod.sku,
+          variantLabel: variantInfo.variantLabel,
           category: prod.categoryName,
           dealerId: prod.dealer?._id || prod.dealerCode,
           dealerCode: prod.dealerCode,
           dealerName: prod.dealer?.businessName || prod.dealerName,
-          price: prod.price,
-          originalPrice: prod.mrp || prod.price,
-          discount: prod.discount,
+          price: variantInfo.price,
+          originalPrice: variantInfo.mrp,
+          discount: variantInfo.discount,
           quantity: itemQty,
-          stock: prod.stock,
-          inStock: prod.stock > 0,
+          stock: variantInfo.stock,
+          inStock: variantInfo.stock > 0 && prod.isAcceptingOrders !== false,
           image: prod.image,
           subtotal: lineTotal
         });
@@ -104,14 +134,18 @@ export class CartService {
   /**
    * Add Item to Customer Cart
    */
-  static async addItem(userId, { productId, quantity = 1 }) {
+  static async addItem(userId, { productId, quantity = 1, variantLabel = '' }) {
     const product = await this.resolveProduct(productId);
     if (!product || product.status !== 'Active') {
       throw ApiError.notFound('Product is currently unavailable.');
     }
+    if (product.isAcceptingOrders === false) {
+      throw ApiError.badRequest('Orders are currently paused for this product.');
+    }
 
-    if (product.stock < 1) {
-      throw ApiError.badRequest('This product is currently out of stock.');
+    const variantInfo = this.resolveVariantInfo(product, variantLabel);
+    if (variantInfo.stock < 1) {
+      throw ApiError.badRequest('This product variant is currently out of stock.');
     }
 
     let cart = await Cart.findOne({ user: userId });
@@ -120,23 +154,26 @@ export class CartService {
     }
 
     const prodIdStr = product._id.toString();
+    const targetVariant = String(variantInfo.variantLabel || '').trim();
     const existingIndex = cart.items.findIndex(
-      (item) => item.product.toString() === prodIdStr
+      (item) =>
+        item.product.toString() === prodIdStr &&
+        String(item.variantLabel || '').trim().toLowerCase() === targetVariant.toLowerCase()
     );
 
     const qtyToAdd = Math.max(1, parseInt(quantity, 10) || 1);
 
     if (existingIndex >= 0) {
       const newQty = cart.items[existingIndex].quantity + qtyToAdd;
-      if (newQty > product.stock) {
-        throw ApiError.badRequest(`Cannot add ${qtyToAdd} more. Maximum available stock is ${product.stock}.`);
+      if (newQty > variantInfo.stock) {
+        throw ApiError.badRequest(`Cannot add ${qtyToAdd} more. Maximum available stock is ${variantInfo.stock}.`);
       }
       cart.items[existingIndex].quantity = newQty;
     } else {
-      if (qtyToAdd > product.stock) {
-        throw ApiError.badRequest(`Cannot add ${qtyToAdd} items. Only ${product.stock} in stock.`);
+      if (qtyToAdd > variantInfo.stock) {
+        throw ApiError.badRequest(`Cannot add ${qtyToAdd} items. Only ${variantInfo.stock} in stock.`);
       }
-      cart.items.push({ product: product._id, quantity: qtyToAdd });
+      cart.items.push({ product: product._id, quantity: qtyToAdd, variantLabel: targetVariant });
     }
 
     await cart.save();
@@ -146,21 +183,27 @@ export class CartService {
   /**
    * Update Quantity
    */
-  static async updateQuantity(userId, productId, quantity) {
+  static async updateQuantity(userId, productId, quantity, variantLabel = '') {
     const cart = await Cart.findOne({ user: userId });
     if (!cart) throw ApiError.notFound('Cart not found.');
 
     const product = await this.resolveProduct(productId);
     const targetProdId = product ? product._id.toString() : String(productId).trim();
+    const targetVariant = String(variantLabel || '').trim().toLowerCase();
 
-    const item = cart.items.find((i) => i.product.toString() === targetProdId);
+    const item = cart.items.find((i) => {
+      if (i.product.toString() !== targetProdId) return false;
+      if (!targetVariant) return true;
+      return String(i.variantLabel || '').trim().toLowerCase() === targetVariant;
+    });
     if (!item) throw ApiError.notFound('Item not in cart.');
 
     if (!product) throw ApiError.notFound('Product not found.');
 
+    const variantInfo = this.resolveVariantInfo(product, item.variantLabel || variantLabel);
     const newQty = Math.max(1, parseInt(quantity, 10));
-    if (newQty > product.stock) {
-      throw ApiError.badRequest(`Only ${product.stock} units available in stock.`);
+    if (newQty > variantInfo.stock) {
+      throw ApiError.badRequest(`Only ${variantInfo.stock} units available in stock.`);
     }
 
     item.quantity = newQty;
@@ -172,14 +215,19 @@ export class CartService {
   /**
    * Remove Item from Cart
    */
-  static async removeItem(userId, productId) {
+  static async removeItem(userId, productId, variantLabel = '') {
     const cart = await Cart.findOne({ user: userId });
     if (!cart) return await this.getCart(userId);
 
     const product = await this.resolveProduct(productId);
     const targetProdId = product ? product._id.toString() : String(productId).trim();
+    const targetVariant = String(variantLabel || '').trim().toLowerCase();
 
-    cart.items = cart.items.filter((i) => i.product.toString() !== targetProdId);
+    cart.items = cart.items.filter((i) => {
+      if (i.product.toString() !== targetProdId) return true;
+      if (!targetVariant) return false;
+      return String(i.variantLabel || '').trim().toLowerCase() !== targetVariant;
+    });
     await cart.save();
 
     return await this.getCart(userId);
